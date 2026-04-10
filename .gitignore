@@ -36,6 +36,7 @@
 .pub/
 /build/
 android/app/build/
+**/.cxx/
 # Web related
 lib/generated_plugin_registrant.dart
 # Symbolication related
