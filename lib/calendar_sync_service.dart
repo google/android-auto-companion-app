@@ -16,7 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:meta/meta.dart';
+
 
 import 'calendar_view_data.dart';
 import 'values/calendar_sync_constants.dart' as constants;
@@ -26,17 +26,17 @@ import 'values/calendar_sync_constants.dart' as constants;
 class CalendarSyncService {
   final MethodChannel _channel;
 
-  CalendarSyncService({MethodChannel methodChannel})
+  CalendarSyncService({MethodChannel? methodChannel})
       : _channel = methodChannel ?? MethodChannel(constants.CHANNEL);
 
   /// Returns true if the user has granted permissions to access calendar data.
-  Future<bool> hasPermissions() =>
-      _channel.invokeMethod(constants.METHOD_HAS_PERMISSIONS);
+  Future<bool> hasPermissions() async =>
+      await _channel.invokeMethod<bool>(constants.METHOD_HAS_PERMISSIONS) ?? false;
 
   /// Requests permissions to access calendar data and returns true if the user
   /// has granted access.
-  Future<bool> requestPermissions() =>
-      _channel.invokeMethod(constants.METHOD_REQUEST_PERMISSIONS);
+  Future<bool> requestPermissions() async =>
+      await _channel.invokeMethod<bool>(constants.METHOD_REQUEST_PERMISSIONS) ?? false;
 
   /// Returns a list of calendars that are locally available on the device.
   Future<List<CalendarViewData>> fetchCalendars() async {
@@ -49,33 +49,33 @@ class CalendarSyncService {
   /// Returns true if this feature is enabled for the given car identifier.
   ///
   /// The [carId] is corresponding to [Car.id].
-  Future<bool> isCarEnabled({@required String carId}) =>
-      _channel.invokeMethod(constants.METHOD_IS_CAR_ENABLED, carId);
+  Future<bool> isCarEnabled({required String carId}) async =>
+      await _channel.invokeMethod<bool>(constants.METHOD_IS_CAR_ENABLED, carId) ?? false;
 
   /// Enables this feature for the given car identifier.
   ///
   /// The [carId] is corresponding to [Car.id].
-  Future<void> enableCar({@required String carId}) =>
+  Future<void> enableCar({required String carId}) =>
       _channel.invokeMethod(constants.METHOD_ENABLE_CAR, carId);
 
   /// Disables this feature for the given car identifier.
   ///
   /// The [carId] is corresponding to [Car.id].
-  Future<void> disableCar({@required String carId}) =>
+  Future<void> disableCar({required String carId}) =>
       _channel.invokeMethod(constants.METHOD_DISABLE_CAR, carId);
 
   /// Returns the calendar ids selected to sync to the given car identifier.
   ///
   /// The [carId] is corresponding to [Car.id].
-  Future<List<String>> fetchCalendarIdsToSync({@required String carId}) =>
-      _channel.invokeListMethod<String>(
-          constants.METHOD_FETCH_CALENDAR_IDS_TO_SYNC, carId);
+  Future<List<String>> fetchCalendarIdsToSync({required String carId}) async =>
+      await _channel.invokeListMethod<String>(
+          constants.METHOD_FETCH_CALENDAR_IDS_TO_SYNC, carId) ?? [];
 
   /// Stores the calendar ids selected to sync for the given [carId].
   ///
   /// The [carId] is corresponding to [Car.id].
   Future<void> storeCalendarIdsToSync(List<String> calendarIds,
-          {@required carId}) =>
+          {required String carId}) =>
       _channel.invokeMethod(constants.METHOD_STORE_CALENDAR_IDS_TO_SYNC, {
         constants.ARGUMENT_CAR_ID: carId,
         constants.ARGUMENT_CALENDARS: calendarIds

@@ -27,7 +27,7 @@ import 'feature_item.dart';
 class MessagingSyncFeatureItem extends StatefulWidget {
   final Car currentCar;
 
-  MessagingSyncFeatureItem({Key key, @required this.currentCar})
+  MessagingSyncFeatureItem({Key? key, required this.currentCar})
       : super(key: key);
 
   @override
@@ -35,9 +35,9 @@ class MessagingSyncFeatureItem extends StatefulWidget {
 }
 
 class _MessagingSyncFeatureItemState extends State<MessagingSyncFeatureItem> {
-  MessagingMethodChannelHandler _messagingChannelHandler;
+  late MessagingMethodChannelHandler _messagingChannelHandler;
   var _isMessagingSyncFeatureEnabled = false;
-  Car _currentCar;
+  late Car _currentCar;
 
   @override
   void initState() {

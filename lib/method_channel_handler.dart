@@ -24,14 +24,14 @@ import 'car.dart';
 /// Helper class which provide functions handling flutter method call with
 /// input of certain format.
 abstract class MethodChannelHandler {
-  MethodChannel methodChannel;
+  MethodChannel? methodChannel;
   MethodChannelHandler(this.methodChannel);
 
   /// Call method on the native platform.
-  void invokeMethod(String methodName, [String parameter]) async {
+  void invokeMethod(String methodName, [String? parameter]) async {
     log('calling $methodName with parameter: $parameter');
     try {
-      await methodChannel.invokeMethod<bool>(methodName, parameter);
+      await methodChannel?.invokeMethod<bool>(methodName, parameter);
     } on PlatformException catch (e) {
       log("Failed to invoke method: '${e.message}'.");
     }
@@ -42,7 +42,7 @@ abstract class MethodChannelHandler {
   Future<bool> invokeMethodWithCar(String methodName, Car car) async {
     log('calling $methodName with car: (${car.id}, ${car.name})');
     try {
-      return await methodChannel.invokeMethod(methodName, carToMap(car));
+      return await methodChannel?.invokeMethod<bool>(methodName, carToMap(car)) ?? false;
     } on PlatformException catch (e) {
       log("Failed to invoke method: '${e.message}'.");
     }
@@ -57,8 +57,8 @@ abstract class MethodChannelHandler {
 
   /// Converts the arguments on the given [MethodCall] to an analogous [Car].
   Car argumentsToCar(MethodCall call) => Car(
-        call.arguments[connected_device_constants.CAR_ID_KEY],
-        call.arguments[connected_device_constants.CAR_NAME_KEY],
+        call.arguments[connected_device_constants.CAR_ID_KEY] as String,
+        call.arguments[connected_device_constants.CAR_NAME_KEY] as String,
       );
 
   @visibleForTesting

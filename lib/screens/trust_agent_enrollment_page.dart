@@ -36,7 +36,7 @@ const _loadingTextVerticalPadding = 10.0;
 class TrustAgentEnrollmentPage extends StatefulWidget {
   final Car associatedCar;
 
-  TrustAgentEnrollmentPage({Key key, @required this.associatedCar})
+  TrustAgentEnrollmentPage({Key? key, required this.associatedCar})
       : super(key: key);
 
   @override
@@ -45,11 +45,11 @@ class TrustAgentEnrollmentPage extends StatefulWidget {
 
 class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
     implements TrustAgentCallback {
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
 
   /// A timer that starts after an enrolment has started and determines when a
   /// retry button should be shown.
-  Timer _retryTimer;
+  Timer? _retryTimer;
   bool _showRetryButton = false;
 
   /// `true` if the user has issued a request to retry enrollment.
@@ -75,11 +75,11 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
   @override
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
-    return WillPopScope(
-      onWillPop: () async {
-        _trustedDeviceManager.stopTrustAgentEnrollment(widget.associatedCar);
-        Navigator.of(context).pop();
-        return true;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          _trustedDeviceManager.stopTrustAgentEnrollment(widget.associatedCar);
+        }
       },
       child: Scaffold(
         appBar: commonAppBar(
@@ -111,7 +111,7 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
                       ? strings.resendEnrollmentTitle
                       : strings.enrollingTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               Padding(
@@ -123,7 +123,7 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
                       ? strings.resendEnrollmentBody
                       : strings.enrollingExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
               Spacer(),
@@ -173,7 +173,7 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
       child: Text(
         StringLocalizations.of(context).enrollingLoadingLabel,
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyText2,
+        style: Theme.of(context).textTheme.bodyMedium,
       ),
     );
   }

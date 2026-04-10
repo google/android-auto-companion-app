@@ -32,8 +32,7 @@ class ConnectionManager extends MethodChannelHandler {
 
   ConnectionManager()
       : super(MethodChannel(connected_device_constants.CHANNEL)) {
-    // Internally, the ConnectionManager is the method handler.
-    methodChannel.setMethodCallHandler((MethodCall call) async {
+    methodChannel?.setMethodCallHandler((MethodCall call) async {
       switch (call.method) {
         case connected_device_constants.ON_STATE_CHANGED:
           // Iterate through our connection manager callback list and notify
@@ -140,11 +139,11 @@ class ConnectionManager extends MethodChannelHandler {
   ///
   /// If this value is true, then the connection manager can be used to scan for
   /// and connect to cars.
-  Future<bool> get isBluetoothEnabled => methodChannel
-      .invokeMethod(connected_device_constants.IS_BLUETOOTH_ENABLED);
+  Future<bool> get isBluetoothEnabled async => await methodChannel
+      ?.invokeMethod<bool>(connected_device_constants.IS_BLUETOOTH_ENABLED) ?? false;
 
-  Future<bool> get isBluetoothPermissionGranted => methodChannel
-      .invokeMethod(connected_device_constants.IS_BLUETOOTH_PERMISSION_GRANTED);
+  Future<bool> get isBluetoothPermissionGranted async => await methodChannel
+      ?.invokeMethod<bool>(connected_device_constants.IS_BLUETOOTH_PERMISSION_GRANTED) ?? false;
 
   /// Starts scanning for cars that are advertising, prepending the given
   /// [namePrefix] to the name of discovered cars.
@@ -200,10 +199,10 @@ class ConnectionManager extends MethodChannelHandler {
   /// Invokes a native method of [methodName] that will return a list of [Car]s.
   Future<List<Car>> _invokeListMethod(String methodName) async {
     final associatedCars =
-        await methodChannel.invokeListMethod<Map<dynamic, dynamic>>(methodName);
+        await methodChannel?.invokeListMethod<Map<dynamic, dynamic>>(methodName) ?? [];
     return associatedCars
-        .map((carMap) => Car(carMap[connected_device_constants.CAR_ID_KEY],
-            carMap[connected_device_constants.CAR_NAME_KEY]))
+        .map((carMap) => Car(carMap[connected_device_constants.CAR_ID_KEY] as String,
+            carMap[connected_device_constants.CAR_NAME_KEY] as String))
         .toList();
   }
 
@@ -220,7 +219,7 @@ class ConnectionManager extends MethodChannelHandler {
   /// Wait for this method to finish before calling other methods that
   /// retrieve or update the association status, such as [fetchAssociatedCars].
   Future<void> clearAssociation(String carId) async => methodChannel
-      .invokeMethod(connected_device_constants.CLEAR_ASSOCIATION, carId);
+      ?.invokeMethod(connected_device_constants.CLEAR_ASSOCIATION, carId);
 
   /// Renames an associated car based on its id.
   ///

@@ -28,7 +28,7 @@ class TrustedDeviceManager extends MethodChannelHandler {
   TrustedDeviceManager()
       : super(MethodChannel(trusted_device_constants.CHANNEL)) {
     // Internally, the TrustedDeviceManager is the method handler.
-    methodChannel.setMethodCallHandler((MethodCall call) async {
+    methodChannel?.setMethodCallHandler((MethodCall call) async {
       switch (call.method) {
         case trusted_device_constants.ON_TRUST_AGENT_ENROLLMENT_COMPLETED:
           for (final callback in _trustAgentCallbacks) {
@@ -100,8 +100,8 @@ class TrustedDeviceManager extends MethodChannelHandler {
   /// a car that hasn't been associated to this device.
   Future<List<DateTime>> fetchUnlockHistory(Car car) async {
     try {
-      final unlockHistory = await methodChannel.invokeListMethod<dynamic>(
-          trusted_device_constants.GET_UNLOCK_HISTORY, carToMap(car));
+      final unlockHistory = await methodChannel?.invokeListMethod<String>(
+          trusted_device_constants.GET_UNLOCK_HISTORY, carToMap(car)) ?? [];
       return unlockHistory.map((m) => DateTime.parse(m).toLocal()).toList();
     } on PlatformException catch (e) {
       log("Failed to fetch associated cars with error: '${e.message}'.");
@@ -120,13 +120,14 @@ class TrustedDeviceManager extends MethodChannelHandler {
 
   /// Sets whether the phone needs to be unlocked first to unlock the profile on
   /// the car.
-  void setDeviceUnlockRequired(Car car, bool isRequired) => methodChannel
-          .invokeMethod(trusted_device_constants.SET_DEVICE_UNLOCK_REQUIRED, {
-        connected_device_constants.CAR_ID_KEY: car.id,
-        connected_device_constants.CAR_NAME_KEY: car.name,
-        trusted_device_constants.IS_DEVICE_UNLOCK_REQUIRED_KEY:
-            isRequired.toString()
-      });
+  void setDeviceUnlockRequired(Car car, bool isRequired) {
+    methodChannel?.invokeMethod(trusted_device_constants.SET_DEVICE_UNLOCK_REQUIRED, {
+      connected_device_constants.CAR_ID_KEY: car.id,
+      connected_device_constants.CAR_NAME_KEY: car.name,
+      trusted_device_constants.IS_DEVICE_UNLOCK_REQUIRED_KEY:
+          isRequired.toString()
+    });
+  }
 
   /// Returns `true` if the phone needs to show notification after unlocking the
   /// profile on the [car].
@@ -135,13 +136,14 @@ class TrustedDeviceManager extends MethodChannelHandler {
 
   /// Sets whether the phone needs to show notification after unlocking the
   /// profile on the [car].
-  void setShowUnlockNotification(Car car, bool shouldShow) => methodChannel
-          .invokeMethod(trusted_device_constants.SET_SHOW_UNLOCK_NOTIFICATION, {
-        connected_device_constants.CAR_ID_KEY: car.id,
-        connected_device_constants.CAR_NAME_KEY: car.name,
-        trusted_device_constants.SHOULD_SHOW_UNLOCK_NOTIFICATION_KEY:
-            shouldShow.toString()
-      });
+  void setShowUnlockNotification(Car car, bool shouldShow) {
+    methodChannel?.invokeMethod(trusted_device_constants.SET_SHOW_UNLOCK_NOTIFICATION, {
+      connected_device_constants.CAR_ID_KEY: car.id,
+      connected_device_constants.CAR_NAME_KEY: car.name,
+      trusted_device_constants.SHOULD_SHOW_UNLOCK_NOTIFICATION_KEY:
+          shouldShow.toString()
+    });
+  }
 }
 
 // LINT.IfChange

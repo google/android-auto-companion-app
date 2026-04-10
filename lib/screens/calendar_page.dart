@@ -34,17 +34,17 @@ import 'open_settings_alert_dialog.dart';
 class CalendarPage extends StatefulWidget {
   final Car car;
 
-  CalendarPage({Key key, @required this.car}) : super(key: key);
+  CalendarPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State createState() => _CalendarPageState();
 }
 
 class _CalendarPageState extends State<CalendarPage> {
-  CalendarSyncService _calendarSyncService;
-  Map<String, List<CalendarViewData>> _accountToCalendars;
-  List<String> _selectedCalendarIds;
-  bool _enabled;
+  late CalendarSyncService _calendarSyncService;
+  Map<String?, List<CalendarViewData>> _accountToCalendars = {};
+  List<String> _selectedCalendarIds = [];
+  bool? _enabled;
 
   @override
   void initState() {
@@ -71,7 +71,7 @@ class _CalendarPageState extends State<CalendarPage> {
       final selectedCalendarIds = await _calendarSyncService
           .fetchCalendarIdsToSync(carId: widget.car.id);
 
-      final accountToCalendars = <String, List<CalendarViewData>>{};
+      final accountToCalendars = <String?, List<CalendarViewData>>{};
       for (var calendar in calendars) {
         accountToCalendars
             .putIfAbsent(calendar.account, () => [])
@@ -107,7 +107,7 @@ class _CalendarPageState extends State<CalendarPage> {
             _textItem(
               Text(
                 _strings.calendarSyncDescription,
-                style: Theme.of(context).textTheme.bodyText2,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
             if (_enabled != null) ..._content(),
@@ -122,17 +122,17 @@ class _CalendarPageState extends State<CalendarPage> {
       Padding(
         padding: EdgeInsets.only(bottom: 12.0),
         child: OnOffButton(
-          _enabled ? _strings.turnOff : _strings.turnOn,
+          (_enabled ?? false) ? _strings.turnOff : _strings.turnOn,
           onChanged: _updateSyncState,
-          value: _enabled,
+          value: _enabled ?? false,
         ),
       ),
       Expanded(
         // Do not allow calendars to be changed while fading.
         child: IgnorePointer(
-          ignoring: !_enabled,
+          ignoring: !(_enabled ?? false),
           child: AnimatedOpacity(
-            opacity: _enabled ? 1.0 : 0.0,
+            opacity: (_enabled ?? false) ? 1.0 : 0.0,
             duration: const Duration(milliseconds: 200),
             child: _accountList(),
           ),
@@ -167,7 +167,7 @@ class _CalendarPageState extends State<CalendarPage> {
             Divider(),
             _textItem(Text(
               account ?? _strings.calendarSyncDefaultAccount,
-              style: Theme.of(context).textTheme.subtitle1,
+              style: Theme.of(context).textTheme.titleMedium,
             )),
             _calendarForAccount(account),
           ],
@@ -179,9 +179,9 @@ class _CalendarPageState extends State<CalendarPage> {
   /// The list of calendar's for the given account name.
   ///
   /// If no calendars are found on the device we'll let the users know.
-  Widget _calendarForAccount(String account) {
+  Widget _calendarForAccount(String? account) {
     final calendars = _accountToCalendars[account];
-    return Column(children: calendars.map(_calendarItem).toList());
+    return Column(children: calendars!.map(_calendarItem).toList());
   }
 
   /// A row within the list of calendars that displays the calendar's title and
@@ -194,8 +194,8 @@ class _CalendarPageState extends State<CalendarPage> {
         overflow: TextOverflow.fade,
         style: Theme.of(context)
             .textTheme
-            .bodyText1
-            .apply(color: Theme.of(context).colorScheme.onBackground),
+            .bodyLarge
+            ?.apply(color: Theme.of(context).colorScheme.onSurface),
       ),
       secondary: _calendarColorIndicator(calendar.color),
       value: _selectedCalendarIds.contains(calendar.id),
@@ -213,12 +213,12 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
-  Widget _calendarColorIndicator(Color color) {
+  Widget _calendarColorIndicator(Color? color) {
     return Container(
       width: 12,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: color,
+        color: color ?? Colors.grey,
       ),
     );
   }

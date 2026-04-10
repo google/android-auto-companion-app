@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'dart:ui' show Color, hashValues;
+import 'dart:ui' show Color;
 
 /// Represents a calendar on the user's device, bundling all information that
 /// are required in the UI.
@@ -24,12 +24,12 @@ class CalendarViewData {
   final String title;
 
   /// The color of this calendar.
-  final Color color;
+  final Color? color;
 
   /// The name of the account that owns this calendar.
   ///
   /// For example, "someone@company.com".
-  final String account;
+  final String? account;
 
   /// Whether the calendar should be marked in the UI as selected.
   bool isSelected = false;
@@ -47,7 +47,7 @@ class CalendarViewData {
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
-        'color': color != null ? color.value : null,
+        'color': color?.toARGB32(),
         'account': account,
       };
 
@@ -60,7 +60,7 @@ class CalendarViewData {
       o.account == account;
 
   @override
-  int get hashCode => hashValues(title, id, color, account);
+  int get hashCode => Object.hash(title, id, color, account);
 
   @override
   String toString() =>

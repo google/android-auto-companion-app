@@ -30,23 +30,23 @@ import 'string_localizations.dart';
 ///
 /// Lastly, an affordance for common [actions] is exposed.
 AppBar commonAppBar(BuildContext context,
-    {String title, VoidCallback onBackPressed, List<Widget> actions}) {
+    {String? title, VoidCallback? onBackPressed, List<Widget>? actions}) {
   return AppBar(
     // Title is only centered if there is text provided.
     centerTitle: title != null,
     titleSpacing: 0.0,
     elevation: 0.0,
-    backgroundColor: Theme.of(context).backgroundColor,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     leading: BackButton(
-      color: Theme.of(context).colorScheme.onBackground,
+      color: Theme.of(context).colorScheme.onSurface,
       onPressed: onBackPressed ?? () => Navigator.of(context).pop(),
     ),
     title: Text(
       title ?? StringLocalizations.of(context).appBarBackLabel,
       style: Theme.of(context)
           .textTheme
-          .headline6
-          .copyWith(color: Theme.of(context).colorScheme.onBackground),
+          .titleLarge
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
     ),
     actions: actions,
   );

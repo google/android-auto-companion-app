@@ -16,8 +16,7 @@ import 'package:automotive_companion/widgets/calendar_sync_feature_item.dart';
 import 'package:automotive_companion/widgets/messaging_sync_feature_item.dart';
 import 'package:automotive_companion/widgets/trusted_device_feature_item.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:package_info/package_info.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../car.dart';
@@ -49,7 +48,7 @@ const _connectionIndicatorPadding = 10.0;
 class CarDetailsPage extends StatefulWidget {
   final Car currentCar;
 
-  CarDetailsPage({Key key, @required this.currentCar}) : super(key: key);
+  const CarDetailsPage({Key? key, required this.currentCar}) : super(key: key);
 
   @override
   State createState() => CarDetailsPageState();
@@ -58,7 +57,7 @@ class CarDetailsPage extends StatefulWidget {
 @visibleForTesting
 class CarDetailsPageState extends State<CarDetailsPage>
     implements ConnectionCallback {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
 
   var _isBluetoothEnabled = false;
 
@@ -66,8 +65,8 @@ class CarDetailsPageState extends State<CarDetailsPage>
   final _connectedCarsIds = <String>{};
 
   final _associatedCars = <Car>{};
-  Car _currentCar;
-  String _versionNumber;
+  late Car _currentCar;
+  String? _versionNumber;
 
   @override
   void initState() {
@@ -188,7 +187,7 @@ class CarDetailsPageState extends State<CarDetailsPage>
                   Text(
                     _currentCar.name,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headline3,
+                    style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   Padding(
                     padding: EdgeInsets.only(top: _connectionStatusTopPadding),
@@ -239,7 +238,7 @@ class CarDetailsPageState extends State<CarDetailsPage>
           ),
           child: Text(
             StringLocalizations.of(context).carListTitle,
-            style: Theme.of(context).textTheme.headline3,
+            style: Theme.of(context).textTheme.headlineLarge,
           ),
         ),
         Divider(color: Theme.of(context).dividerColor),
@@ -276,10 +275,10 @@ class CarDetailsPageState extends State<CarDetailsPage>
         right: _drawerHorizontalPadding,
       ),
       child: Text(
-        strings.versionNumberLabel(_versionNumber),
+        strings.versionNumberLabel(_versionNumber!),
         style: Theme.of(context)
             .textTheme
-            .caption
+            .bodySmall!
             .apply(color: Theme.of(context).colorScheme.onSecondary),
       ),
     );
@@ -297,7 +296,7 @@ class CarDetailsPageState extends State<CarDetailsPage>
         ),
         Text(
           _connectionStatusText,
-          style: Theme.of(context).textTheme.bodyText1,
+          style: Theme.of(context).textTheme.bodyLarge,
         ),
       ],
     );
@@ -321,11 +320,11 @@ class CarDetailsPageState extends State<CarDetailsPage>
 
   Widget get _connectionStatusIndicator {
     if (_connectedCarsIds.contains(_currentCar.id)) {
-      return _circleIndicator(color: Colors.green[300]);
+      return _circleIndicator(color: Colors.green[300]!);
     }
 
     if (_detectedCarIds.contains(_currentCar.id)) {
-      return _circleIndicator(color: Colors.yellow[700]);
+      return _circleIndicator(color: Colors.yellow[700]!);
     }
 
     return _isBluetoothEnabled
@@ -340,9 +339,7 @@ class CarDetailsPageState extends State<CarDetailsPage>
   /// A circular widget that can be used to represent connection status.
   ///
   /// The indicator will be of the given [color].
-  Widget _circleIndicator({@required Color color}) {
-    assert(color != null);
-
+  Widget _circleIndicator({required Color color}) {
     return Container(
       width: _connectionStatusIndicatorSize,
       height: _connectionStatusIndicatorSize,
@@ -363,7 +360,7 @@ class CarDetailsPageState extends State<CarDetailsPage>
         child: Text(
           groupName,
           textAlign: TextAlign.left,
-          style: Theme.of(context).textTheme.subtitle1,
+          style: Theme.of(context).textTheme.titleMedium,
         ),
       ),
     );
@@ -389,9 +386,9 @@ class CarDetailsPageState extends State<CarDetailsPage>
   }
 
   Widget _createCarListItem(Car car) {
-    final baseStyle = Theme.of(context).textTheme.subtitle1;
+    final baseStyle = Theme.of(context).textTheme.titleMedium;
     final carNameStyle = car.id == _currentCar.id
-        ? baseStyle.apply(color: Theme.of(context).colorScheme.onBackground)
+        ? baseStyle!.apply(color: Theme.of(context).colorScheme.onSurface)
         : baseStyle;
 
     return TextButton(
@@ -443,7 +440,7 @@ class CarDetailsPageState extends State<CarDetailsPage>
             padding: const EdgeInsets.only(left: dimensions.smallIconPadding),
             child: Text(
               strings.addCarButtonLabel,
-              style: Theme.of(context).textTheme.button,
+              style: Theme.of(context).textTheme.labelLarge,
             ),
           )
         ],
@@ -486,8 +483,8 @@ class CarDetailsPageState extends State<CarDetailsPage>
       text,
       style: Theme.of(context)
           .textTheme
-          .subtitle1
-          .apply(color: Theme.of(context).colorScheme.onBackground),
+          .titleMedium!
+          .apply(color: Theme.of(context).colorScheme.onSurface),
     );
   }
 
@@ -520,18 +517,18 @@ class CarDetailsPageState extends State<CarDetailsPage>
             TextButton(
               onPressed: Navigator.of(context).pop,
               child: Text(strings.cancelButtonLabel,
-                  style: Theme.of(context)
-                      .textTheme
-                      .button
-                      .copyWith(color: Theme.of(context).primaryColor)),
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelLarge!
+                          .copyWith(color: Theme.of(context).primaryColor)),
             ),
             TextButton(
               onPressed: _removeCurrentCar,
               child: Text(strings.removeButtonLabel,
-                  style: Theme.of(context)
-                      .textTheme
-                      .button
-                      .apply(color: Colors.red[300])),
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelLarge!
+                          .apply(color: Colors.red[300])),
             ),
           ],
         );

@@ -25,13 +25,14 @@ const _bigButtonPadding = 16.0;
 /// [StatefulWidget] state should be updated by calling [State.setState].
 class OnOffButton extends StatelessWidget {
   final String text;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
   final bool value;
 
-  OnOffButton(this.text, {this.onChanged, @required this.value});
+  OnOffButton(this.text, {this.onChanged, required this.value});
 
   @override
   Widget build(BuildContext context) {
+    final onChanged = this.onChanged;
     return Container(
       margin: const EdgeInsets.symmetric(
           horizontal: _bigButtonHorizontalMargin,

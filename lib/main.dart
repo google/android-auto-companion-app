@@ -21,6 +21,7 @@ import 'connection_manager.dart';
 import 'messaging_channel_handler.dart';
 import 'trusted_device_manager.dart';
 import 'screens/car_details_page.dart';
+import 'screens/looking_for_car_page.dart';
 import 'screens/welcome_page.dart';
 import 'string_localizations.dart';
 
@@ -41,11 +42,9 @@ void main() async {
 
   final colorScheme = ColorScheme.dark().copyWith(
     primary: _primaryColor,
-    primaryVariant: Color(0xff8ab4f8),
-    background: backgroundColor,
-    surface: Color(0xff282a2d),
+    surface: backgroundColor,
+    surfaceContainer: Color(0xff282a2d),
     onPrimary: backgroundColor,
-    onBackground: mainTextColor,
     onSecondary: secondaryTextColor,
     onSurface: mainTextColor,
     onError: backgroundColor,
@@ -77,10 +76,12 @@ void main() async {
       // If brightness is dark, ThemeData chooses the surface color for primary
       // and indicator color. Override this behavior.
       primaryColor: colorScheme.primary,
-      indicatorColor: colorScheme.onPrimary,
+      tabBarTheme: TabBarThemeData(
+        indicatorColor: colorScheme.onPrimary,
+      ),
       dividerColor: Color(0x1FFFFFFF),
       canvasColor: Color(0xff2B2C2F),
-      toggleableActiveColor: _primaryColor,
+
       buttonTheme: themeDataBase.buttonTheme.copyWith(
         buttonColor: colorScheme.primary,
       ),

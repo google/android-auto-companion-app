@@ -17,6 +17,7 @@
 package com.google.automotive.companion
 
 import android.Manifest.permission
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
@@ -25,12 +26,14 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ActivityCompat.requestPermissions
 import androidx.core.content.ContextCompat.checkSelfPermission
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import com.google.android.libraries.car.calendarsync.feature.CalendarSyncFeature
 import com.google.android.libraries.car.connectionservice.FeatureManagerServiceBinder
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
-import io.flutter.plugin.common.PluginRegistry.Registrar
 import java.util.UUID
 import org.json.JSONArray
 import java.lang.ClassCastException
@@ -40,30 +43,44 @@ import kotlin.collections.filterIsInstance
  * CalendarSync Flutter Plugin to communicate with the Flutter TrustDeviceApp. Permissions are
  * platform specific and require a View to work, and are thus handled are handled in the plugin.
  */
-class CalendarSyncMethodChannel(private val registrar: Registrar) : MethodCallHandler {
+class CalendarSyncMethodChannel(
+  private val context: Context,
+  private val activity: Activity?,
+  messenger: BinaryMessenger
+) : MethodCallHandler, DefaultLifecycleObserver {
   private val calendarViewItemData: CalendarViewItemData =
-    CalendarViewItemData(registrar.context().contentResolver)
+    CalendarViewItemData(context.contentResolver)
 
   private var grantPermissionsResult: MethodChannel.Result? = null
   private var calendarSyncManager: CalendarSyncFeature? = null
 
-  init {
-    val serviceConnection: ServiceConnection = object : ServiceConnection {
-      override fun onServiceConnected(name: ComponentName, service: IBinder) {
-        val connectedDeviceService = (service as FeatureManagerServiceBinder).getService()
-        calendarSyncManager = connectedDeviceService.getFeatureManager(CalendarSyncFeature::class.java)
-      }
-
-      override fun onServiceDisconnected(name: ComponentName) {
-        calendarSyncManager = null
-      }
+  private val serviceConnection: ServiceConnection = object : ServiceConnection {
+    override fun onServiceConnected(name: ComponentName, service: IBinder) {
+      val connectedDeviceService = (service as FeatureManagerServiceBinder).getService()
+      calendarSyncManager = connectedDeviceService.getFeatureManager(CalendarSyncFeature::class.java)
     }
 
-    registrar.context().bindService(
-      ConnectedDeviceService.createIntent(registrar.context()),
+    override fun onServiceDisconnected(name: ComponentName) {
+      calendarSyncManager = null
+    }
+  }
+
+  init {
+    val channel = MethodChannel(messenger, CalendarSyncConstants.CHANNEL)
+    channel.setMethodCallHandler(this)
+  }
+
+  override fun onCreate(owner: LifecycleOwner) {
+    context.bindService(
+      ConnectedDeviceService.createIntent(context),
       serviceConnection,
       Context.BIND_AUTO_CREATE
     )
+  }
+
+  override fun onDestroy(owner: LifecycleOwner) {
+    context.unbindService(serviceConnection)
+    calendarSyncManager = null
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -141,12 +158,12 @@ class CalendarSyncMethodChannel(private val registrar: Registrar) : MethodCallHa
    * instant.
    */
   private fun requestCalendarPermissions() {
-    val activity = registrar.activity() ?: return
-    requestPermissions(activity, arrayOf(permission.READ_CALENDAR), 0)
+    val currentActivity = activity ?: return
+    requestPermissions(currentActivity, arrayOf(permission.READ_CALENDAR), 0)
   }
 
   private fun hasPermissions(): Boolean {
-    return checkSelfPermission(registrar.context(), permission.READ_CALENDAR) ==
+    return checkSelfPermission(context, permission.READ_CALENDAR) ==
       PackageManager.PERMISSION_GRANTED
   }
 
@@ -178,20 +195,15 @@ class CalendarSyncMethodChannel(private val registrar: Registrar) : MethodCallHa
   private fun toJsonArrayString(calendarList: List<CalendarViewItem>): String =
     JSONArray(calendarList.map { it.toJson() }).toString()
 
-  companion object {
-    @JvmStatic
-    fun registerWith(registrar: Registrar) {
-      val channel = MethodChannel(registrar.messenger(), CalendarSyncConstants.CHANNEL)
-      val callHandler = CalendarSyncMethodChannel(registrar)
-      channel.setMethodCallHandler(callHandler)
-
-      // Assuming READ_CALENDAR is the only permission granted at this exact moment.
-      registrar.addRequestPermissionsResultListener { _, permissions, grantResults ->
-        callHandler.handlePermissionsRequest(permissions, grantResults)
-        true
-      }
+  fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray): Boolean {
+    if (requestCode == 0) {
+      handlePermissionsRequest(permissions, grantResults)
+      return true
     }
+    return false
+  }
 
+  companion object {
     private const val TAG = "CalendarSyncMethodChannel"
   }
 }

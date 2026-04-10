@@ -26,13 +26,13 @@ const _topPadding = 52.0;
 /// Car rename page, user can edit and save the current car name in this page.
 class RenameCarPage extends StatefulWidget {
   final Car car;
-  RenameCarPage({Key key, @required this.car}) : super(key: key);
+  RenameCarPage({Key? key, required this.car}) : super(key: key);
   @override
   State<StatefulWidget> createState() => _RenameCarPageState();
 }
 
 class _RenameCarPageState extends State<RenameCarPage> {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
   final _textFieldController = TextEditingController();
 
   @override

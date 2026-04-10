@@ -31,7 +31,7 @@ const _buttonWidth = 271.0;
 /// allows user to turn on/off the feature.
 class TrustedDeviceSettingsPage extends StatefulWidget {
   final Car car;
-  TrustedDeviceSettingsPage({Key key, @required this.car}) : super(key: key);
+  TrustedDeviceSettingsPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State<StatefulWidget> createState() => TrustedDeviceSettingsState();
@@ -40,7 +40,7 @@ class TrustedDeviceSettingsPage extends StatefulWidget {
 @visibleForTesting
 class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
     implements TrustAgentCallback {
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
   var _isTrustedDeviceEnabled = false;
   var _isDeviceUnlockRequired = true;
   var _shouldShowUnlockNotification = true;
@@ -83,7 +83,7 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
                     ),
                     child: Text(
                       strings.trustedDeviceExplanation,
-                      style: Theme.of(context).textTheme.bodyText2,
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
                   _toggleButton(),
@@ -184,13 +184,13 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
               strings.quickUnlockConfigurationLabel,
               style: Theme.of(context)
                   .textTheme
-                  .subtitle1
-                  .apply(color: Theme.of(context).colorScheme.onBackground),
+                  .titleMedium
+                  ?.apply(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
           ListTile(
               title: Text(strings.quickUnlockSecureOption,
-                  style: Theme.of(context).textTheme.bodyText1),
+                  style: Theme.of(context).textTheme.bodyLarge),
               trailing: Visibility(
                 visible: _isDeviceUnlockRequired,
                 child: Icon(Icons.check, color: Theme.of(context).primaryColor),
@@ -198,7 +198,7 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
               onTap: () => setDeviceUnlockRequired(true)),
           ListTile(
               title: Text(strings.quickUnlockConvenientOption,
-                  style: Theme.of(context).textTheme.bodyText1),
+                  style: Theme.of(context).textTheme.bodyLarge),
               trailing: Visibility(
                 visible: !_isDeviceUnlockRequired,
                 child: Icon(Icons.check, color: Theme.of(context).primaryColor),
@@ -209,7 +209,7 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
                 _isDeviceUnlockRequired
                     ? strings.secureOptionExplanation
                     : strings.convenientOptionExplanation,
-                style: Theme.of(context).textTheme.bodyText2),
+                style: Theme.of(context).textTheme.bodyMedium),
           ),
         ],
       ),
@@ -253,8 +253,8 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
               strings.recentUnlockActivityTitle,
               style: Theme.of(context)
                   .textTheme
-                  .subtitle1
-                  .apply(color: Theme.of(context).colorScheme.onBackground),
+                  .titleMedium
+                  ?.apply(color: Theme.of(context).colorScheme.onSurface),
             ),
           ],
         ),
@@ -285,8 +285,8 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
             strings.unlockNotificationTitle,
             style: Theme.of(context)
                 .textTheme
-                .subtitle1
-                .apply(color: Theme.of(context).colorScheme.onBackground),
+                .titleMedium
+                ?.apply(color: Theme.of(context).colorScheme.onSurface),
           ),
           Spacer(),
           Switch.adaptive(
@@ -298,7 +298,7 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
                     widget.car, isToggled);
               });
             },
-            activeColor: Theme.of(context).primaryColor,
+            activeThumbColor: Theme.of(context).primaryColor,
           ),
         ],
       ),
@@ -309,7 +309,7 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
     final strings = StringLocalizations.of(context);
     return ListTile(
       title: Text(strings.unlockNotificationExplanation,
-          style: Theme.of(context).textTheme.bodyText2),
+          style: Theme.of(context).textTheme.bodyMedium),
     );
   }
 

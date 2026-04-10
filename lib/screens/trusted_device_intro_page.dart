@@ -25,7 +25,7 @@ import 'trusted_device_configuration_page.dart';
 class TrustedDeviceIntroPage extends StatelessWidget {
   final Car associatedCar;
 
-  TrustedDeviceIntroPage({Key key, this.associatedCar}) : super(key: key);
+  TrustedDeviceIntroPage({Key? key, required this.associatedCar}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +57,7 @@ class TrustedDeviceIntroPage extends StatelessWidget {
               child: Text(
                 strings.trustedDeviceFeatureIntroTitle,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headline4,
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
             ),
             Padding(
@@ -67,7 +67,7 @@ class TrustedDeviceIntroPage extends StatelessWidget {
               child: Text(
                 strings.trustedDeviceFeatureIntroContent,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyText1,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
             Spacer(),
@@ -78,7 +78,7 @@ class TrustedDeviceIntroPage extends StatelessWidget {
               minWidth: dimensions.actionButtonWidth,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.background,
+                  foregroundColor: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(
                       borderRadius:
                       BorderRadius.circular(dimensions.actionButtonRadius)),

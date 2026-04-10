@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import 'package:flutter/material.dart';
-import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:provider/provider.dart';
 
 import '../car.dart';
@@ -31,9 +30,9 @@ const _carListTopPadding = 64.0;
 /// Page which shows the list of cars which are broadcasting.
 class SelectCarPage extends StatefulWidget {
   /// A list of cars that can be associated with.
-  final discoveredCars;
+  final Set<Car> discoveredCars;
 
-  SelectCarPage({Key key, @required this.discoveredCars}) : super(key: key);
+  SelectCarPage({Key? key, required this.discoveredCars}) : super(key: key);
 
   @override
   State createState() => SelectCarPageState();
@@ -42,7 +41,7 @@ class SelectCarPage extends StatefulWidget {
 @visibleForTesting
 class SelectCarPageState extends State<SelectCarPage>
     implements ConnectionCallback, DiscoveryCallback {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
   final _discoveredCars = <Car>{};
 
   @override
@@ -66,10 +65,12 @@ class SelectCarPageState extends State<SelectCarPage>
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
 
-    return WillPopScope(
-      onWillPop: () async {
-        _connectionManager.clearCurrentAssociation();
-        return true;
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          _connectionManager.clearCurrentAssociation();
+        }
       },
       child: Scaffold(
         appBar: commonAppBar(context, onBackPressed: () {
@@ -92,7 +93,7 @@ class SelectCarPageState extends State<SelectCarPage>
                 child: Text(
                   strings.selectCarTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
 
@@ -107,7 +108,7 @@ class SelectCarPageState extends State<SelectCarPage>
                 child: Text(
                   strings.selectCarExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
 
@@ -120,7 +121,7 @@ class SelectCarPageState extends State<SelectCarPage>
                   child: Text(
                     strings.selectCarListTitle,
                     textAlign: TextAlign.left,
-                    style: Theme.of(context).textTheme.subtitle1,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
               ),
@@ -189,8 +190,8 @@ class SelectCarPageState extends State<SelectCarPage>
                 car.name,
                 style: Theme.of(context)
                     .textTheme
-                    .bodyText1
-                    .apply(color: Theme.of(context).colorScheme.onBackground),
+                    .bodyLarge
+                    ?.apply(color: Theme.of(context).colorScheme.onSurface),
               ),
             ),
           ],
