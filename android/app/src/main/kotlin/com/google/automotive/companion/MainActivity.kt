@@ -64,6 +64,7 @@ class MainActivity: FlutterFragmentActivity() {
     super.onCreate(savedInstanceState)
     Log.i(TAG, "onCreate")
     checkPermissions()
+  }
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     GeneratedPluginRegistrant.registerWith(flutterEngine)

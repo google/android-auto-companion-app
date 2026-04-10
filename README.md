@@ -16,21 +16,19 @@ environment for building Flutter.
 ## Building iOS
 
 The project can be opened via `ios/Runner.xcworkspace`. Ensure that you have a
-proper development team selected in XCode for the project.
+proper development team selected in Xcode for the project.
 
-Navigate into the `ios` directory and run the following to initialize the
-Flutter environment:
+From the **root project directory**, run the following command to build the application:
 
-```
+```bash
 flutter build ios
 ```
 
-After this, the project should be buildable and deployable via XCode.
+After this, the project should be buildable and deployable via Xcode.
 
 ## Building Android
 
-To set up the initial environment, navigate into the `android` directory and
-run the following:
+From the **root project directory**, run the following command to build the application:
 
 ```bash
 flutter build apk
