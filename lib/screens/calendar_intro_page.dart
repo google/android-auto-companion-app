@@ -31,14 +31,14 @@ import 'open_settings_alert_dialog.dart';
 class CalendarIntroPage extends StatefulWidget {
   final Car car;
 
-  CalendarIntroPage({Key key, @required this.car}) : super(key: key);
+  CalendarIntroPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State createState() => _CalendarIntroPageState();
 }
 
 class _CalendarIntroPageState extends State<CalendarIntroPage> {
-  CalendarSyncService _calendarSyncService;
+  late CalendarSyncService _calendarSyncService;
 
   @override
   void initState() {
@@ -75,7 +75,7 @@ class _CalendarIntroPageState extends State<CalendarIntroPage> {
                       ),
                       child: Text(
                         strings.calendarFeatureIntroTitle,
-                        style: Theme.of(context).textTheme.headline4,
+                        style: Theme.of(context).textTheme.headlineMedium,
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -85,7 +85,7 @@ class _CalendarIntroPageState extends State<CalendarIntroPage> {
                       ),
                       child: Text(
                         strings.calendarFeatureIntroSubtitle,
-                        style: Theme.of(context).textTheme.bodyText1,
+                        style: Theme.of(context).textTheme.bodyLarge,
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -102,7 +102,7 @@ class _CalendarIntroPageState extends State<CalendarIntroPage> {
                       ),
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.background,
+                          foregroundColor: Theme.of(context).colorScheme.surface,
                         ),
                         onPressed: _requestPermissionsAndProceed,
                         child: Text(strings.calendarFeatureIntroButtonText),

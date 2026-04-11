@@ -26,12 +26,9 @@ import '../values/dimensions.dart' as dimensions;
 class MessagingNotificationAccessInfoPage extends StatelessWidget {
   final Car car;
 
-  MessagingNotificationAccessInfoPage({this.car}) : super();
+  MessagingNotificationAccessInfoPage({required this.car}) : super();
 
   void _navigateTo(BuildContext context, Widget widget) async {
-    if (context == null) {
-      return;
-    }
     await Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -60,7 +57,7 @@ class MessagingNotificationAccessInfoPage extends StatelessWidget {
               ),
               child: Text(
                 strings.messagingNotificationAccessTitle,
-                style: Theme.of(context).textTheme.headline3,
+                style: Theme.of(context).textTheme.displaySmall,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -72,7 +69,7 @@ class MessagingNotificationAccessInfoPage extends StatelessWidget {
               ),
               child: Text(
                 strings.messagingNotificationAccessSubtitle,
-                style: Theme.of(context).textTheme.bodyText2,
+                style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -85,11 +82,11 @@ class MessagingNotificationAccessInfoPage extends StatelessWidget {
               ),
               child: ElevatedButton(
                 style: ButtonStyle(
-                  foregroundColor: MaterialStateProperty.all(
+                  foregroundColor: WidgetStateProperty.all(
                       Theme.of(context).colorScheme.onPrimary),
-                  overlayColor: MaterialStateProperty.resolveWith<Color>(
-                          (Set<MaterialState> states) {
-                        if (states.contains(MaterialState.pressed)) {
+                  overlayColor: WidgetStateProperty.resolveWith<Color?>(
+                          (Set<WidgetState> states) {
+                        if (states.contains(WidgetState.pressed)) {
                           return Theme.of(context).primaryColorLight;
                         }
                         return null; // Defer to the widget's default.

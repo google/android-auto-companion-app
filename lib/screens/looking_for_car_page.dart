@@ -14,7 +14,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
@@ -42,14 +41,14 @@ class LookingForCarPage extends StatefulWidget {
 
 class LookingForCarPageState extends State<LookingForCarPage>
     implements ConnectionCallback, DiscoveryCallback {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
 
   /// A list of names for cars that can be associated with.
   final _discoveredCars = <Car>{};
 
   /// A timer that starts after a car is discovered and determines when a
   /// navigation to the next page should occur.
-  Timer nextPageNavigationTimer;
+  Timer? nextPageNavigationTimer;
 
   @override
   void initState() {
@@ -72,10 +71,11 @@ class LookingForCarPageState extends State<LookingForCarPage>
     final strings = StringLocalizations.of(context);
     _scanForCarsToAssociate(strings.associationNamePrefix);
 
-    return WillPopScope(
-      onWillPop: () async {
-        _connectionManager.clearCurrentAssociation();
-        return true;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          _connectionManager.clearCurrentAssociation();
+        }
       },
       child: Scaffold(
         appBar: commonAppBar(context, onBackPressed: () {
@@ -101,7 +101,7 @@ class LookingForCarPageState extends State<LookingForCarPage>
                 child: Text(
                   strings.lookingForCarTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
 
@@ -113,7 +113,7 @@ class LookingForCarPageState extends State<LookingForCarPage>
                 child: Text(
                   strings.lookingForCarExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
 
@@ -128,7 +128,7 @@ class LookingForCarPageState extends State<LookingForCarPage>
                 child: Text(
                   strings.lookingForCarProgress,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText2,
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
             ],
@@ -221,7 +221,7 @@ class LookingForCarPageState extends State<LookingForCarPage>
         return AlertDialog(
           title: Text(
             strings.restartBluetoothDialogTitle,
-            style: Theme.of(context).textTheme.headline4,
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
           content: Text(strings.restartBluetoothDialogContent),
           actions: [
@@ -233,7 +233,7 @@ class LookingForCarPageState extends State<LookingForCarPage>
               child: Text(strings.alertDialogOkButton,
                   style: Theme.of(context)
                       .textTheme
-                      .button
+                      .labelLarge!
                       .copyWith(color: Theme.of(context).primaryColor)),
             ),
           ],

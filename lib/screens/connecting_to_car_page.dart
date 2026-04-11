@@ -45,8 +45,8 @@ class ConnectingPage extends StatefulWidget {
 @visibleForTesting
 class ConnectingState extends State<ConnectingPage>
     implements AssociationCallback, ConnectionCallback {
-  ConnectionManager _connectionManager;
-  Timer _connectionTimeoutTimer;
+  late ConnectionManager _connectionManager;
+  Timer? _connectionTimeoutTimer;
   bool _showRetry = false;
 
   @override
@@ -103,10 +103,10 @@ class ConnectingState extends State<ConnectingPage>
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
 
-    return WillPopScope(
+    return PopScope(
       // Disallow back button presses during connection. The user can still
       // cancel by explicitly pressing the back button in the app bar.
-      onWillPop: () async => false,
+      canPop: false,
       child: Scaffold(
         appBar: commonAppBar(
           context,
@@ -131,7 +131,7 @@ class ConnectingState extends State<ConnectingPage>
                 child: Text(
                   strings.connectingCarTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               Padding(
@@ -159,7 +159,7 @@ class ConnectingState extends State<ConnectingPage>
         Text(
           StringLocalizations.of(context).connectionRetryExplanation,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyText2,
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
         Padding(
           padding: EdgeInsets.only(top: dimensions.textSpacing),

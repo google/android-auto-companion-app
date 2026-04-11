@@ -18,7 +18,6 @@ import 'package:provider/provider.dart';
 
 import '../connection_manager.dart';
 import '../string_localizations.dart';
-import '../trusted_device_manager.dart';
 
 /// An [AlertDialog] providing a way to open the platform-specific application
 /// settings on the mobile device.
@@ -42,11 +41,11 @@ import '../trusted_device_manager.dart';
 @visibleForTesting
 class OpenSettingsAlertDialog extends StatelessWidget {
   OpenSettingsAlertDialog({
-    Key key,
-    @required this.title,
-    @required this.content,
-    @required this.onCancelPressed,
-    @required this.onOpenPressed,
+    Key? key,
+    required this.title,
+    required this.content,
+    required this.onCancelPressed,
+    required this.onOpenPressed,
   }) : super(key: key);
 
   /// The title of the dialog is displayed in a large font at the top of the
@@ -67,18 +66,18 @@ class OpenSettingsAlertDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(title, style: Theme.of(context).textTheme.headline5),
+      title: Text(title, style: Theme.of(context).textTheme.headlineSmall),
       content: Text(content),
       actions: [
         TextButton(
           onPressed: onCancelPressed,
           child: Text(StringLocalizations.of(context).cancelButtonLabel,
-              style: Theme.of(context).textTheme.button),
+              style: Theme.of(context).textTheme.labelLarge),
         ),
         TextButton(
           onPressed: onOpenPressed,
           child: Text(StringLocalizations.of(context).openSettingsLabel,
-              style: Theme.of(context).textTheme.button),
+              style: Theme.of(context).textTheme.labelLarge),
         ),
       ],
     );
@@ -90,9 +89,9 @@ class OpenSettingsAlertDialog extends StatelessWidget {
 class OpenSettingsAlert {
   /// Shows an [OpenSettingsAlertDialog] about missing permissions.
   static Future<void> showRequestingPermissionsDialog(
-      {@required BuildContext context,
-      @required String title,
-      @required String content}) async {
+      {required BuildContext context,
+      required String title,
+      required String content}) async {
     // Require dialog to be explicitly dismissed by clicking the "Cancel"
     // button. This is because the dialog will trigger a navigation away from
     // this page. It can be jarring to users if the dialog is accidentally
@@ -115,8 +114,8 @@ class OpenSettingsAlert {
 
   /// Shows an [OpenSettingsAlertDialog] about unset passcode.
   static Future<void> showPasscodeAlert(
-      {@required BuildContext context,
-      @required VoidCallback onCancelPressed}) async {
+      {required BuildContext context,
+      required VoidCallback onCancelPressed}) async {
     final strings = StringLocalizations.of(context);
 
     // Require dialog to be explicitly dismissed by clicking the "Cancel"

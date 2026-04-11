@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../common_app_bar.dart';
@@ -42,7 +41,7 @@ class TrustAgentErrorPage extends StatelessWidget {
             child: Text(
               strings.enrollingErrorTitle,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headline4,
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
           ),
           Padding(
@@ -52,7 +51,7 @@ class TrustAgentErrorPage extends StatelessWidget {
             child: Text(
               strings.enrollingErrorDescription,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyText1,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
           ),
         ],

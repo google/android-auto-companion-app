@@ -42,7 +42,7 @@ class AssociationErrorDialog extends StatelessWidget {
           onPressed: Navigator.of(context).pop,
           child: Text(
             strings.associationErrorDialogConfirmButton,
-            style: Theme.of(context).textTheme.button,
+            style: Theme.of(context).textTheme.labelLarge,
           ),
         ),
       ],

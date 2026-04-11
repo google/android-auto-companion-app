@@ -26,7 +26,7 @@ class MessagingSetupPage extends StatefulWidget {
   final bool messagingSyncEnabled;
   final String carId;
   MessagingSetupPage(
-      {Key key, @required this.messagingSyncEnabled, @required this.carId})
+      {Key? key, required this.messagingSyncEnabled, required this.carId})
       : super(key: key);
 
   @override
@@ -35,7 +35,7 @@ class MessagingSetupPage extends StatefulWidget {
 }
 
 class _MessagingSettingState extends State<MessagingSetupPage> {
-  MessagingMethodChannelHandler _channelHandler;
+  late MessagingMethodChannelHandler _channelHandler;
   bool _messagingSyncEnabled = false;
 
   _MessagingSettingState(bool messagingSyncEnabled) {
@@ -77,7 +77,7 @@ class _MessagingSettingState extends State<MessagingSetupPage> {
             children: [
               Text(
                 strings.messagingFeatureSetupSubtitle,
-                style: Theme.of(context).textTheme.bodyText2,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 12.0),
@@ -99,7 +99,7 @@ class _MessagingSettingState extends State<MessagingSetupPage> {
                       ),
                       child: Text(
                         strings.messagingFeatureSetupCTA,
-                        style: Theme.of(context).textTheme.bodyText2,
+                        style: Theme.of(context).textTheme.bodyMedium,
                         textAlign: TextAlign.left,
                       ),
                     ),

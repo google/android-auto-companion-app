@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
@@ -33,9 +32,9 @@ const _buttonHorizontalPadding = 24.0;
 /// This screen will prompt the user whether or not they wish to connect to the
 /// car or to indicate that the car found isn't the one they're looking for.
 class OneCarFoundPage extends StatefulWidget {
-  final carToConnect;
+  final Car carToConnect;
 
-  OneCarFoundPage({Key key, @required this.carToConnect}) : super(key: key);
+  OneCarFoundPage({Key? key, required this.carToConnect}) : super(key: key);
 
   @override
   State createState() => OneCarFoundPageState();
@@ -44,7 +43,7 @@ class OneCarFoundPage extends StatefulWidget {
 @visibleForTesting
 class OneCarFoundPageState extends State<OneCarFoundPage>
     implements ConnectionCallback, DiscoveryCallback {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
 
   @override
   void initState() {
@@ -65,10 +64,11 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
 
-    return WillPopScope(
-      onWillPop: () async {
-        _connectionManager.clearCurrentAssociation();
-        return true;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          _connectionManager.clearCurrentAssociation();
+        }
       },
       child: Scaffold(
         appBar: commonAppBar(context, onBackPressed: _navigateBack),
@@ -91,7 +91,7 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
                 child: Text(
                   strings.vehicleFoundTitle(widget.carToConnect.name),
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               Padding(
@@ -100,7 +100,7 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
                 child: Text(
                   strings.connectConfirmationExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
               Spacer(),
@@ -122,7 +122,7 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
                     ),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.background,
+                        foregroundColor: Theme.of(context).colorScheme.surface,
                       ),
                       onPressed: () {
                         _connectionManager.associateCar(widget.carToConnect.id);

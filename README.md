@@ -16,25 +16,38 @@ environment for building Flutter.
 ## Building iOS
 
 The project can be opened via `ios/Runner.xcworkspace`. Ensure that you have a
-proper development team selected in XCode for the project.
+proper development team selected in Xcode for the project.
 
-Navigate into the `ios` directory and run the following to initialize the
-Flutter environment:
+From the **root project directory**, run the following command to build the application:
 
-```
+```bash
 flutter build ios
 ```
 
-After this, the project should be buildable and deployable via XCode.
+After this, the project should be buildable and deployable via Xcode.
 
 ## Building Android
 
-To set up the initial environment, navigate into the `android` directory and
-run the following:
+From the **root project directory**, run the following command to build the application:
 
-```
+```bash
 flutter build apk
 ```
 
+> [!NOTE]
+> By default, `flutter build apk` builds a single "fat" APK containing both `arm64-v8a` and `x86_64` libraries. The output file is typically located at:
+> `build/app/outputs/flutter-apk/app-release.apk`
+
+> [!TIP]
+> To build separate APKs for each architecture (creating individual files like `app-arm64-v8a-release.apk`), use the split flag:
+> ```bash
+> flutter build apk --split-per-abi
+> ```
+> Or, to build an **App Bundle (.aab)** for Google Play:
+> ```bash
+> flutter build appbundle
+> ```
+
 After this, the project should be buildable and deployable via
 [Android Studio](https://developer.android.com/studio).
+

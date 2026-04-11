@@ -242,6 +242,33 @@ class ConnectedDeviceMethodChannel(
     }
   }
 
+  fun startDiscoveryForMac(mac: String) {
+    coroutineScope.launch {
+      try {
+        val macBytes = mac.split(":").map { it.toInt(16).toByte() }.toByteArray()
+        val request = with(DiscoveryRequest.Builder(contextActivity)) {
+          deviceIdentifier = macBytes
+          build()
+        }
+        getConnectedDeviceManager().startDiscovery(request)
+        Log.i(TAG, "Successfully triggered OOB discovery for MAC: $mac")
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to parse MAC address or start discovery: $mac", e)
+      }
+    }
+  }
+
+  fun startDiscoveryForName(name: String) {
+    coroutineScope.launch {
+      val request = with(DiscoveryRequest.Builder(contextActivity)) {
+        namePrefix = name
+        build()
+      }
+      getConnectedDeviceManager().startDiscovery(request)
+      Log.i(TAG, "Successfully triggered NamePrefix discovery for: $name")
+    }
+  }
+
   private fun retrieveAssociatedCars(result: MethodChannel.Result) {
     coroutineScope.launch {
       val associatedCars =

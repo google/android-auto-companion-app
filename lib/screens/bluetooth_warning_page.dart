@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
@@ -32,7 +31,7 @@ import '../values/dimensions.dart' as dimensions;
 /// If Bluetooth is turned on while the user is on this page, then it will
 /// automatically navigate back.
 class BluetoothWarningPage extends StatefulWidget {
-  BluetoothWarningPage({Key key}) : super(key: key);
+  BluetoothWarningPage({Key? key}) : super(key: key);
 
   @override
   State createState() => BluetoothWarningPageState();
@@ -42,7 +41,7 @@ class BluetoothWarningPage extends StatefulWidget {
 class BluetoothWarningPageState extends State<BluetoothWarningPage>
     with WidgetsBindingObserver
     implements ConnectionCallback {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
 
   @override
   void initState() {
@@ -101,7 +100,7 @@ class BluetoothWarningPageState extends State<BluetoothWarningPage>
             child: Text(
               strings.bluetoothWarningTitle,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headline3,
+              style: Theme.of(context).textTheme.headlineLarge,
             ),
           ),
 
@@ -113,7 +112,7 @@ class BluetoothWarningPageState extends State<BluetoothWarningPage>
             child: Text(
               strings.bluetoothWarningExplanation,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyText1,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
           ),
 

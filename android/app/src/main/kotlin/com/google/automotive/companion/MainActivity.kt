@@ -30,7 +30,6 @@ import androidx.core.app.ActivityCompat
 import androidx.fragment.app.DialogFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.plugins.shim.ShimPluginRegistry
 import io.flutter.plugins.GeneratedPluginRegistrant
 
 /**
@@ -44,6 +43,7 @@ class MainActivity: FlutterFragmentActivity() {
   private lateinit var methodChannel: ConnectedDeviceMethodChannel
   private lateinit var trustedDeviceMethodChannel: TrustedDeviceMethodChannel
   private lateinit var messageSyncMethodChannel: MessagingSyncMethodChannel
+  private lateinit var calendarSyncMethodChannel: CalendarSyncMethodChannel
 
   // Permissions necessary to use Companion Device APIs.
   private val requiredPermissions = PermissionController.requiredPermissions
@@ -76,8 +76,8 @@ class MainActivity: FlutterFragmentActivity() {
     messageSyncMethodChannel =
       MessagingSyncMethodChannel(this, lifecycle, flutterEngine.dartExecutor)
 
-    val shim = ShimPluginRegistry(flutterEngine)
-    CalendarSyncMethodChannel.registerWith(shim.registrarFor("google.calendarsync"))
+    calendarSyncMethodChannel = CalendarSyncMethodChannel(this, this, flutterEngine.dartExecutor)
+    lifecycle.addObserver(calendarSyncMethodChannel)
   }
 
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -85,6 +85,13 @@ class MainActivity: FlutterFragmentActivity() {
     when (requestCode) {
       SELECT_DEVICE_REQUEST_CODE -> handleSelectDeviceRequest(resultCode, data)
       else -> Log.i(TAG, "onActivityResult received $requestCode. Ignored.")
+    }
+  }
+
+  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (::calendarSyncMethodChannel.isInitialized) {
+      calendarSyncMethodChannel.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
   }
 

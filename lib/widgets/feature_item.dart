@@ -34,19 +34,13 @@ class FeatureItem extends StatelessWidget {
   final VoidCallback onTap;
 
   FeatureItem({
-    Key key,
-    @required this.icon,
-    @required this.title,
-    @required this.subtitle,
-    @required this.enabled,
-    @required this.onTap,
-  }) : super(key: key) {
-    assert(icon != null);
-    assert(title != null);
-    assert(subtitle != null);
-    assert(enabled != null);
-    assert(onTap != null);
-  }
+    Key? key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.enabled,
+    required this.onTap,
+  }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -68,9 +62,9 @@ class FeatureItem extends StatelessWidget {
   /// The actual contents of the row that displays the icon, title, subtitle and
   /// text indicating if the row is enabled or not.
   Widget _contentRow(BuildContext context) {
-    final baseSubtitleStyle = Theme.of(context).textTheme.bodyText2;
+    final baseSubtitleStyle = Theme.of(context).textTheme.bodyMedium;
     final subtitleStyle = enabled
-        ? baseSubtitleStyle.apply(color: Colors.green[300])
+        ? baseSubtitleStyle?.apply(color: Colors.green[300])
         : baseSubtitleStyle;
 
     return Row(
@@ -90,8 +84,8 @@ class FeatureItem extends StatelessWidget {
                 title,
                 style: Theme.of(context)
                     .textTheme
-                    .bodyText1
-                    .apply(color: Theme.of(context).colorScheme.onBackground),
+                    .bodyLarge
+                    ?.apply(color: Theme.of(context).colorScheme.onSurface),
               ),
               Text(
                 enabled ? StringLocalizations.of(context).featureOn : subtitle,

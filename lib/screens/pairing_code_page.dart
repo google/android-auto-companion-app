@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -41,7 +40,7 @@ const _spacerBottomFlex = 3;
 /// device.
 class PairingCodePage extends StatefulWidget {
   final String pairCode;
-  PairingCodePage({Key key, @required this.pairCode}) : super(key: key);
+  PairingCodePage({Key? key, required this.pairCode}) : super(key: key);
 
   @override
   State createState() => PairingCodePageState();
@@ -49,7 +48,7 @@ class PairingCodePage extends StatefulWidget {
 
 class PairingCodePageState extends State<PairingCodePage>
     implements AssociationCallback, ConnectionCallback {
-  ConnectionManager _connectionManager;
+  late ConnectionManager _connectionManager;
 
   @override
   void initState() {
@@ -97,10 +96,10 @@ class PairingCodePageState extends State<PairingCodePage>
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
 
-    return WillPopScope(
+    return PopScope(
       // Disallow back button presses during pairing code confirmation to
       // prevent accidental dismissal.
-      onWillPop: () async => false,
+      canPop: false,
       child: Scaffold(
         appBar: commonAppBar(
           context,
@@ -127,7 +126,7 @@ class PairingCodePageState extends State<PairingCodePage>
                 child: Text(
                   strings.pairingCodeTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               Padding(
@@ -137,7 +136,7 @@ class PairingCodePageState extends State<PairingCodePage>
                 child: Text(
                   strings.pairingCodeExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
               Spacer(flex: _spacerTopFlex),
@@ -150,7 +149,7 @@ class PairingCodePageState extends State<PairingCodePage>
                     BoxDecoration(color: Theme.of(context).colorScheme.surface),
                 child: Text(widget.pairCode,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headline3.copyWith(
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                         color: Theme.of(context).primaryColor,
                         letterSpacing: _pinLetterSpacing)),
               ),

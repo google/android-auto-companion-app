@@ -29,7 +29,7 @@ const _screenBottomPadding = 15.0;
 class UnlockHistoryPage extends StatefulWidget {
   final Car car;
 
-  UnlockHistoryPage({Key key, @required this.car}) : super(key: key);
+  UnlockHistoryPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State createState() => UnlockHistoryPageState();
@@ -60,7 +60,7 @@ class UnlockTimeItem implements ListItem {
 
 @visibleForTesting
 class UnlockHistoryPageState extends State<UnlockHistoryPage> {
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
   final _unlockHistoryItems = <ListItem>[];
   final _dateFormatter = DateFormat.yMMMd();
   final _timeFormatter = DateFormat.jm();
@@ -114,11 +114,11 @@ class UnlockHistoryPageState extends State<UnlockHistoryPage> {
             children: [
               Text(
                 _daysAgoText(item.date).toUpperCase(),
-                style: Theme.of(context).textTheme.subtitle1,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               Text(
                 _dateFormatter.format(item.date).toUpperCase(),
-                style: Theme.of(context).textTheme.subtitle1,
+                style: Theme.of(context).textTheme.titleMedium,
               )
             ],
           );
@@ -126,8 +126,8 @@ class UnlockHistoryPageState extends State<UnlockHistoryPage> {
           return ListTile(
               title: Text(
             _timeFormatter.format(item.date),
-            style: Theme.of(context).textTheme.bodyText1.apply(
-                  color: Theme.of(context).colorScheme.onBackground,
+            style: Theme.of(context).textTheme.bodyLarge?.apply(
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
           ));
         } else {

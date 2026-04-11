@@ -27,7 +27,7 @@ import 'feature_item.dart';
 class TrustedDeviceFeatureItem extends StatefulWidget {
   final Car currentCar;
 
-  TrustedDeviceFeatureItem({Key key, @required this.currentCar})
+  TrustedDeviceFeatureItem({Key? key, required this.currentCar})
       : super(key: key);
 
   @override
@@ -37,9 +37,8 @@ class TrustedDeviceFeatureItem extends StatefulWidget {
 @visibleForTesting
 class TrustedDeviceFeatureItemState extends State<TrustedDeviceFeatureItem>
     implements TrustAgentCallback {
-  Car _currentCar;
-
-  TrustedDeviceManager _trustedDeviceManager;
+  late Car _currentCar;
+  late TrustedDeviceManager _trustedDeviceManager;
 
   var _isTrustedDeviceEnabled = false;
 

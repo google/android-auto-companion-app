@@ -25,12 +25,9 @@ import 'messaging_notification_access_info.dart';
 class MessagingFeatureIntroPage extends StatelessWidget {
   final Car car;
 
-  MessagingFeatureIntroPage({this.car}) : super();
+  MessagingFeatureIntroPage({Key? key, required this.car}) : super(key: key);
 
   void _navigateTo(BuildContext context, Widget widget) async {
-    if (context == null) {
-      return;
-    }
     await Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -59,7 +56,7 @@ class MessagingFeatureIntroPage extends StatelessWidget {
               ),
               child: Text(
                 strings.messagingFeatureIntroTitle,
-                style: Theme.of(context).textTheme.headline3,
+                style: Theme.of(context).textTheme.headlineLarge,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -71,7 +68,7 @@ class MessagingFeatureIntroPage extends StatelessWidget {
               ),
               child: Text(
                 strings.messagingFeatureIntroSubtitle,
-                style: Theme.of(context).textTheme.bodyText2,
+                style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -90,7 +87,7 @@ class MessagingFeatureIntroPage extends StatelessWidget {
               ),
               child: Text(
                 strings.messagingFeatureIntroSubtitleTwo,
-                style: Theme.of(context).textTheme.bodyText2,
+                style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -102,12 +99,12 @@ class MessagingFeatureIntroPage extends StatelessWidget {
                 horizontal: dimensions.pageHorizontalPadding,
               ),
               child: ElevatedButton(
-                style: ButtonStyle(
-                  foregroundColor: MaterialStateProperty.all(
-                      Theme.of(context).colorScheme.onPrimary),
-                  overlayColor: MaterialStateProperty.resolveWith<Color>(
-                          (Set<MaterialState> states) {
-                        if (states.contains(MaterialState.pressed)) {
+                style: ElevatedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                ).copyWith(
+                  overlayColor: WidgetStateProperty.resolveWith<Color?>(
+                          (Set<WidgetState> states) {
+                        if (states.contains(WidgetState.pressed)) {
                           return Theme.of(context).primaryColorLight;
                         }
                         return null; // Defer to the widget's default.

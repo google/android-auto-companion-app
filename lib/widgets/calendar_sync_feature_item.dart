@@ -27,7 +27,7 @@ import 'feature_item.dart';
 class CalendarSyncFeatureItem extends StatefulWidget {
   final Car currentCar;
 
-  CalendarSyncFeatureItem({Key key, @required this.currentCar})
+  CalendarSyncFeatureItem({Key? key, required this.currentCar})
       : super(key: key);
 
   @override
@@ -35,8 +35,8 @@ class CalendarSyncFeatureItem extends StatefulWidget {
 }
 
 class _CalendarSyncFeatureItemState extends State<CalendarSyncFeatureItem> {
-  CalendarSyncService _calendarSyncService;
-  Car _currentCar;
+  late CalendarSyncService _calendarSyncService;
+  late Car _currentCar;
   var _isCalendarSyncFeatureEnabled = false;
 
   @override

@@ -20,20 +20,22 @@ import 'values/messaging_sync_constants.dart' as messaging_sync_constants;
 /// Method Channel Handler for Messaging Sync.
 class MessagingMethodChannelHandler {
   var _channel = MethodChannel(messaging_sync_constants.CHANNEL);
-  Function _onMessagingSyncEnabled;
-  Function _onFailureToEnableMessagingSync;
+  Function? _onMessagingSyncEnabled;
+  Function? _onFailureToEnableMessagingSync;
 
   MessagingMethodChannelHandler() {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case messaging_sync_constants.ON_MESSAGING_SYNC_ENABLED_ROUTE:
-          if (_onMessagingSyncEnabled != null) {
-            _onMessagingSyncEnabled();
+          final onMessagingSyncEnabled = _onMessagingSyncEnabled;
+          if (onMessagingSyncEnabled != null) {
+            onMessagingSyncEnabled();
           }
           break;
         case messaging_sync_constants.ON_FAILURE_TO_ENABLE_MESSAGING_SYNC_ROUTE:
-          if (_onFailureToEnableMessagingSync != null) {
-            _onFailureToEnableMessagingSync();
+          final onFailureToEnableMessagingSync = _onFailureToEnableMessagingSync;
+          if (onFailureToEnableMessagingSync != null) {
+            onFailureToEnableMessagingSync();
           }
           break;
         default:
@@ -44,14 +46,14 @@ class MessagingMethodChannelHandler {
 
   /// Checks if messaging sync feature is enabled.
   Future<bool> isMessagingSyncFeatureEnabled(String carId) async {
-    return _channel.invokeMethod(
-        messaging_sync_constants.IS_MESSAGING_SYNC_FEATURE_ENABLED, carId);
+    return await _channel.invokeMethod<bool>(
+        messaging_sync_constants.IS_MESSAGING_SYNC_FEATURE_ENABLED, carId) ?? false;
   }
 
   /// Enables messaging sync which goes through a variety of setup flow to
   /// enable messaging sync.
   void enableMessagingSync(
-      String carId, Function onSuccess, Function onFailure) {
+      String carId, Function? onSuccess, Function? onFailure) {
     _onMessagingSyncEnabled = onSuccess;
     _onFailureToEnableMessagingSync = onFailure;
     _channel.invokeMethod(

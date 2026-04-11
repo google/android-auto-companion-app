@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:device_info/device_info.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
-import 'package:package_info/package_info.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../connection_manager.dart';
@@ -41,14 +41,14 @@ class WelcomePage extends StatefulWidget {
 }
 
 class _WelcomePageState extends State<WelcomePage> {
-  ConnectionManager _connectionManager;
-  String _versionNumber;
+  late ConnectionManager _connectionManager;
+  String? _versionNumber;
 
   /// The current Android SDK version.
   ///
   /// This value is will only be non-null if the current platform is Android.
   /// https://developer.android.com/studio/releases/platforms
-  int _androidSdk;
+  int? _androidSdk;
 
   @override
   void initState() {
@@ -107,7 +107,7 @@ class _WelcomePageState extends State<WelcomePage> {
               child: Text(
                 strings.welcomeTitle,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headline4,
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
             ),
 
@@ -121,7 +121,7 @@ class _WelcomePageState extends State<WelcomePage> {
               child: Text(
                 strings.welcomeContent,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyText1,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
             Padding(
@@ -170,7 +170,7 @@ class _WelcomePageState extends State<WelcomePage> {
                 child: Text(
                   strings.bluetoothRequirementExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText2,
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
             ),
@@ -179,7 +179,7 @@ class _WelcomePageState extends State<WelcomePage> {
               minWidth: dimensions.actionButtonWidth,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.background,
+                  foregroundColor: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(
                 borderRadius:
                 BorderRadius.circular(dimensions.actionButtonRadius)),
@@ -217,11 +217,11 @@ class _WelcomePageState extends State<WelcomePage> {
         bottom: dimensions.textSpacing,
       ),
       child: Text(
-        strings.versionNumberLabel(_versionNumber),
+        strings.versionNumberLabel(_versionNumber!),
         style: Theme.of(context)
             .textTheme
-            .caption
-            .apply(color: Theme.of(context).colorScheme.onSecondary),
+            .bodySmall
+            ?.apply(color: Theme.of(context).colorScheme.onSecondary),
       ),
     );
   }
@@ -240,7 +240,7 @@ class _WelcomePageState extends State<WelcomePage> {
           ),
           title: Text(
             explanation,
-            style: Theme.of(context).textTheme.bodyText1,
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
         ),
       );
@@ -252,7 +252,7 @@ class _WelcomePageState extends State<WelcomePage> {
     if (Theme.of(context).platform == TargetPlatform.android) {
       // Show different text after SDK level 29 because extra permission is
       // required.
-      if (_androidSdk < 29) {
+      if (_androidSdk != null && _androidSdk! < 29) {
         bluetoothPermissionDialogTitle =
             strings.bluetoothPermissionAlertDialogTitleAndroidBeforeSdk29;
         bluetoothPermissionDialogContent =

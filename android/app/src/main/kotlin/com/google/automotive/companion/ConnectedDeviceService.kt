@@ -32,7 +32,7 @@ class ConnectedDeviceService : ConnectedDeviceBaseService() {
     listOf(
       TrustedDeviceManager(context = this),
       CalendarSyncManagerV2(context = this),
-      MessagingSyncManager(context = this),
+      MessagingSyncManager(context = this, lifecycleOwner = this),
     )
 
   override fun onBind(intent: Intent): ServiceBinder {

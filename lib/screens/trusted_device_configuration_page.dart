@@ -27,7 +27,7 @@ import 'trust_agent_enrollment_page.dart';
 class TrustedDeviceConfigurationPage extends StatefulWidget {
   final Car associatedCar;
 
-  TrustedDeviceConfigurationPage({Key key, this.associatedCar})
+  TrustedDeviceConfigurationPage({Key? key, required this.associatedCar})
       : super(key: key);
 
   @override
@@ -37,7 +37,7 @@ class TrustedDeviceConfigurationPage extends StatefulWidget {
 class _TrustedDeviceConfigurationPageState
     extends State<TrustedDeviceConfigurationPage> {
   var _isDeviceUnlockRequired = true;
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
 
   @override
   void initState() {
@@ -50,10 +50,12 @@ class _TrustedDeviceConfigurationPageState
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
 
-    return WillPopScope(
-      onWillPop: () async {
-        _trustedDeviceManager.stopTrustAgentEnrollment(widget.associatedCar);
-        return true;
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          _trustedDeviceManager.stopTrustAgentEnrollment(widget.associatedCar);
+        }
       },
       child: Scaffold(
         appBar: commonAppBar(
@@ -83,7 +85,7 @@ class _TrustedDeviceConfigurationPageState
                 child: Text(
                   strings.quickUnlockTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               Padding(
@@ -93,7 +95,7 @@ class _TrustedDeviceConfigurationPageState
                 child: Text(
                   strings.quickUnlockContent,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
               Spacer(),
@@ -104,11 +106,11 @@ class _TrustedDeviceConfigurationPageState
                   children: [
                     ListTile(
                       title: Text(strings.quickUnlockSecureOptionLabel,
-                          style: Theme.of(context).textTheme.bodyText2.apply(
+                          style: Theme.of(context).textTheme.bodyMedium?.apply(
                               color:
-                                  Theme.of(context).colorScheme.onBackground)),
+                                  Theme.of(context).colorScheme.onSurface)),
                       subtitle: Text(strings.quickUnlockSecureOption,
-                          style: Theme.of(context).textTheme.bodyText1),
+                          style: Theme.of(context).textTheme.bodyLarge),
                       trailing: Visibility(
                           visible: _isDeviceUnlockRequired,
                           child: Icon(Icons.check,
@@ -119,11 +121,11 @@ class _TrustedDeviceConfigurationPageState
                     ),
                     ListTile(
                       title: Text(strings.quickUnlockConvenientOptionLabel,
-                          style: Theme.of(context).textTheme.bodyText2.apply(
+                          style: Theme.of(context).textTheme.bodyMedium?.apply(
                               color:
-                                  Theme.of(context).colorScheme.onBackground)),
+                                  Theme.of(context).colorScheme.onSurface)),
                       subtitle: Text(strings.quickUnlockConvenientOption,
-                          style: Theme.of(context).textTheme.bodyText1),
+                          style: Theme.of(context).textTheme.bodyLarge),
                       trailing: Visibility(
                           visible: !_isDeviceUnlockRequired,
                           child: Icon(Icons.check,
@@ -141,7 +143,7 @@ class _TrustedDeviceConfigurationPageState
                 minWidth: dimensions.actionButtonWidth,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.background,
+                    foregroundColor: Theme.of(context).colorScheme.surface,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(
                             dimensions.actionButtonRadius)),

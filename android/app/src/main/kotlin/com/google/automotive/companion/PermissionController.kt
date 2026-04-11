@@ -36,7 +36,7 @@ object PermissionController {
       listOf(ACCESS_FINE_LOCATION)
     } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
       listOf(ACCESS_FINE_LOCATION, ACCESS_BACKGROUND_LOCATION)
-    } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.S) {
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       Log.w(TAG, "returning connect and scan.")
       listOf(BLUETOOTH_CONNECT, BLUETOOTH_SCAN)
     } else {
