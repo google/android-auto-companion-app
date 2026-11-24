@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,16 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_manager.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../string_localizations.dart';
-import '../trusted_device_manager.dart';
-import '../values/dimensions.dart' as dimensions;
 
 const _screenBottomPadding = 15.0;
 
@@ -29,7 +28,7 @@ const _screenBottomPadding = 15.0;
 class UnlockHistoryPage extends StatefulWidget {
   final Car car;
 
-  UnlockHistoryPage({Key key, @required this.car}) : super(key: key);
+  UnlockHistoryPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State createState() => UnlockHistoryPageState();
@@ -60,7 +59,7 @@ class UnlockTimeItem implements ListItem {
 
 @visibleForTesting
 class UnlockHistoryPageState extends State<UnlockHistoryPage> {
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
   final _unlockHistoryItems = <ListItem>[];
   final _dateFormatter = DateFormat.yMMMd();
   final _timeFormatter = DateFormat.jm();
@@ -68,8 +67,10 @@ class UnlockHistoryPageState extends State<UnlockHistoryPage> {
   @override
   void initState() {
     super.initState();
-    _trustedDeviceManager =
-        Provider.of<TrustedDeviceManager>(context, listen: false);
+    _trustedDeviceManager = Provider.of<TrustedDeviceManager>(
+      context,
+      listen: false,
+    );
     _fetchUnlockHistory();
   }
 
@@ -92,9 +93,7 @@ class UnlockHistoryPageState extends State<UnlockHistoryPage> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // The list of unlock activity events.
-            Expanded(
-              child: Scrollbar(child: _unlockHistoryList),
-            ),
+            Expanded(child: Scrollbar(child: _unlockHistoryList)),
           ],
         ),
       ),
@@ -114,22 +113,22 @@ class UnlockHistoryPageState extends State<UnlockHistoryPage> {
             children: [
               Text(
                 _daysAgoText(item.date).toUpperCase(),
-                style: Theme.of(context).textTheme.subtitle1,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               Text(
                 _dateFormatter.format(item.date).toUpperCase(),
-                style: Theme.of(context).textTheme.subtitle1,
-              )
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ],
           );
         } else if (item is UnlockTimeItem) {
           return ListTile(
-              title: Text(
-            _timeFormatter.format(item.date),
-            style: Theme.of(context).textTheme.bodyText1.apply(
-                  color: Theme.of(context).colorScheme.onBackground,
-                ),
-          ));
+            title: Text(
+              _timeFormatter.format(item.date),
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .apply(color: Theme.of(context).colorScheme.onBackground),
+            ),
+          );
         } else {
           throw ArgumentError('Unknown item type');
         }
@@ -158,15 +157,21 @@ class UnlockHistoryPageState extends State<UnlockHistoryPage> {
 
       for (var i = 0; i < descendingDates.length; i++) {
         final currentDate = descendingDates[i];
-        final currentDateTime =
-            DateTime(currentDate.year, currentDate.month, currentDate.day);
+        final currentDateTime = DateTime(
+          currentDate.year,
+          currentDate.month,
+          currentDate.day,
+        );
         if (i == 0) {
           // Always add a header for the first item.
           _unlockHistoryItems.add(DateHeaderItem(currentDateTime));
         } else {
           final previousDate = descendingDates[i - 1];
-          final previousDateTime =
-              DateTime(previousDate.year, previousDate.month, previousDate.day);
+          final previousDateTime = DateTime(
+            previousDate.year,
+            previousDate.month,
+            previousDate.day,
+          );
           if (previousDateTime.difference(currentDateTime).inDays != 0) {
             // If new date is different from the previous, it gets its own
             // header.

@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,13 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/connection_manager.dart';
+import 'package:android_auto_companion/string_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../connection_manager.dart';
-import '../string_localizations.dart';
 
 const _bodyPadding = 16.0;
 const _topPadding = 52.0;
@@ -26,14 +25,17 @@ const _topPadding = 52.0;
 /// Car rename page, user can edit and save the current car name in this page.
 class RenameCarPage extends StatefulWidget {
   final Car car;
-  RenameCarPage({Key key, @required this.car}) : super(key: key);
+
+  RenameCarPage({Key? key, required this.car}) : super(key: key);
+
   @override
   State<StatefulWidget> createState() => _RenameCarPageState();
 }
 
 class _RenameCarPageState extends State<RenameCarPage> {
-  ConnectionManager _connectionManager;
+  final _formKey = GlobalKey<FormState>();
   final _textFieldController = TextEditingController();
+  late ConnectionManager _connectionManager;
 
   @override
   void initState() {
@@ -60,15 +62,9 @@ class _RenameCarPageState extends State<RenameCarPage> {
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).primaryColor,
             ),
-            onPressed: () async {
-              var success = await _connectionManager.renameCar(
-                  widget.car.id, _textFieldController.text);
-              if (success) {
-                Navigator.pop(context);
-              }
-            },
+            onPressed: _validateAndSaveName,
             child: Text(strings.saveButtonLabel),
-          )
+          ),
         ],
       ),
       body: Container(
@@ -78,20 +74,53 @@ class _RenameCarPageState extends State<RenameCarPage> {
             left: _bodyPadding,
             right: _bodyPadding,
           ),
-          child: TextField(
-            controller: _textFieldController,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: Theme.of(context).primaryColorDark,
-              suffixIcon: IconButton(
-                onPressed: () => WidgetsBinding.instance
-                    .addPostFrameCallback((_) => _textFieldController.clear()),
-                icon: Icon(Icons.clear),
+          child: Form(
+            key: _formKey,
+            child: TextFormField(
+              controller: _textFieldController,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: Theme.of(context).primaryColorDark,
+                suffixIcon: IconButton(
+                  onPressed: () => WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _textFieldController.clear(),
+                  ),
+                  icon: Icon(Icons.clear),
+                ),
               ),
+              validator: (text) {
+                if (text == null || text.isEmpty) {
+                  return strings.renameErrorLabel;
+                }
+                return null;
+              },
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Attempts to save a user-entered name as the new car name. If the save
+  /// fails, the user is notified via a snackbar notification.
+  void _validateAndSaveName() async {
+    if (_formKey.currentState?.validate() != true) {
+      return;
+    }
+
+    final success = await _connectionManager.renameCar(
+      widget.car.id,
+      _textFieldController.text,
+    );
+
+    if (success) {
+      Navigator.pop(context);
+      return;
+    }
+
+    // Display an error messages to the user if the save fails.
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(StringLocalizations.of(context).saveNameFailure)),
     );
   }
 }

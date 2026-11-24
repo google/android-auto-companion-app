@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,16 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/screens/calendar_setup_page.dart';
+import 'package:android_auto_companion/screens/open_settings_alert_dialog.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
+import 'package:android_auto_companion/calendar_sync_service.dart';
 import 'package:provider/provider.dart';
-
-import '../calendar_sync_service.dart';
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../string_localizations.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'calendar_page.dart';
-import 'open_settings_alert_dialog.dart';
 
 /// Page introducing the Calendar Sync Feature.
 ///
@@ -31,20 +30,24 @@ import 'open_settings_alert_dialog.dart';
 class CalendarIntroPage extends StatefulWidget {
   final Car car;
 
-  CalendarIntroPage({Key key, @required this.car}) : super(key: key);
+  CalendarIntroPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State createState() => _CalendarIntroPageState();
 }
 
 class _CalendarIntroPageState extends State<CalendarIntroPage> {
-  CalendarSyncService _calendarSyncService;
+  late CalendarSyncService _calendarSyncService;
+
+  final _intro_Image = AssetImage('assets/images/calendar_intro.png');
 
   @override
   void initState() {
     super.initState();
-    _calendarSyncService =
-        Provider.of<CalendarSyncService>(context, listen: false);
+    _calendarSyncService = Provider.of<CalendarSyncService>(
+      context,
+      listen: false,
+    );
   }
 
   @override
@@ -53,67 +56,52 @@ class _CalendarIntroPageState extends State<CalendarIntroPage> {
 
     return Scaffold(
       appBar: commonAppBar(context),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight,
-                minWidth: constraints.maxWidth,
-              ),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: dimensions.appBarBottomPadding,
-                        right: dimensions.titleHorizontalPadding,
-                        left: dimensions.titleHorizontalPadding,
-                        bottom: dimensions.textSpacing,
-                      ),
-                      child: Text(
-                        strings.calendarFeatureIntroTitle,
-                        style: Theme.of(context).textTheme.headline4,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: dimensions.pageHorizontalPadding,
-                      ),
-                      child: Text(
-                        strings.calendarFeatureIntroSubtitle,
-                        style: Theme.of(context).textTheme.bodyText1,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    Spacer(),
-                    // TODO(b/149678041): Placeholder, awaiting asset from UX.
-                    Image(
-                        image: AssetImage('assets/images/calendar_intro.png')),
-                    Spacer(),
-                    Padding(
-                      padding: EdgeInsets.only(
-                        left: dimensions.pageHorizontalPadding,
-                        right: dimensions.pageHorizontalPadding,
-                        bottom: dimensions.pageBottomPadding,
-                      ),
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.background,
-                        ),
-                        onPressed: _requestPermissionsAndProceed,
-                        child: Text(strings.calendarFeatureIntroButtonText),
-                      ),
-                    ),
-                  ],
-                ),
+      body: Container(
+        alignment: Alignment.topCenter,
+        padding: EdgeInsets.only(
+          top: dimensions.appBarBottomPadding,
+          left: dimensions.commonPageHorizontalPadding,
+          right: dimensions.commonPageHorizontalPadding,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: dimensions.textSpacing),
+              child: Text(
+                strings.calendarFeatureIntroTitle,
+                style: Theme.of(context).textTheme.displayMedium,
+                textAlign: TextAlign.left,
               ),
             ),
-          );
-        },
+            Padding(
+              padding: EdgeInsets.only(bottom: dimensions.textSpacing),
+              child: Text(
+                strings.calendarFeatureIntroSubtitle,
+                style: Theme.of(context).textTheme.bodyLarge,
+                textAlign: TextAlign.left,
+              ),
+            ),
+            Spacer(),
+            Expanded(child: Image(image: _intro_Image)),
+            Spacer(),
+            Padding(
+              padding: EdgeInsets.only(bottom: dimensions.pageBottomPadding),
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: Size(
+                    dimensions.mainButtonWidth,
+                    dimensions.mainButtonHeight,
+                  ),
+                  shape: StadiumBorder(),
+                ),
+                onPressed: _requestPermissionsAndProceed,
+                child: Text(strings.calendarFeatureIntroButtonText),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -123,20 +111,18 @@ class _CalendarIntroPageState extends State<CalendarIntroPage> {
     // Permission has not been granted for this page to show.
     if (!await _calendarSyncService.requestPermissions()) {
       // The user may have selected to not be asked again. Ask again...
-      // TODO(b/161428715): Permission denied sends the user to settings.
       await OpenSettingsAlert.showRequestingPermissionsDialog(
-          context: context,
-          title: strings.calendarPermissionsAlertDialogTitle,
-          content: strings.calendarPermissionsAlertDialogContent);
+        context: context,
+        title: strings.calendarPermissionsAlertDialogTitle,
+        content: strings.calendarPermissionsAlertDialogContent,
+      );
     }
 
     if (await _calendarSyncService.hasPermissions()) {
       await _calendarSyncService.enableCar(carId: widget.car.id);
       await Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => CalendarPage(car: widget.car),
-        ),
+        MaterialPageRoute(builder: (_) => CalendarSetupPage(car: widget.car)),
       );
     }
     Navigator.pop(context);

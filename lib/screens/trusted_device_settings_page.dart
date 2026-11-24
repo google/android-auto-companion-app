@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,26 +12,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/screens/trust_agent_enrollment_page.dart';
+import 'package:android_auto_companion/screens/trusted_device_intro_page.dart';
+import 'package:android_auto_companion/screens/unlock_history_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_manager.dart';
+import 'package:android_auto_companion/trusted_device_storage.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../string_localizations.dart';
-import '../trusted_device_manager.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'trusted_device_intro_page.dart';
-import 'unlock_history_page.dart';
-
-const _bodyPadding = 16.0;
-const _buttonHeight = 36.0;
-const _buttonWidth = 271.0;
+const _listTileTopPadding = 2.0;
 
 /// Trusted device feature main page. Shows feature enrollment status and also
 /// allows user to turn on/off the feature.
 class TrustedDeviceSettingsPage extends StatefulWidget {
   final Car car;
-  TrustedDeviceSettingsPage({Key key, @required this.car}) : super(key: key);
+
+  TrustedDeviceSettingsPage({Key? key, required this.car}) : super(key: key);
 
   @override
   State<StatefulWidget> createState() => TrustedDeviceSettingsState();
@@ -40,7 +40,9 @@ class TrustedDeviceSettingsPage extends StatefulWidget {
 @visibleForTesting
 class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
     implements TrustAgentCallback {
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceStorage _trustedDeviceStorage;
+
   var _isTrustedDeviceEnabled = false;
   var _isDeviceUnlockRequired = true;
   var _shouldShowUnlockNotification = true;
@@ -48,8 +50,14 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
   @override
   void initState() {
     super.initState();
-    _trustedDeviceManager =
-        Provider.of<TrustedDeviceManager>(context, listen: false);
+    _trustedDeviceStorage = Provider.of<TrustedDeviceStorage>(
+      context,
+      listen: false,
+    );
+    _trustedDeviceManager = Provider.of<TrustedDeviceManager>(
+      context,
+      listen: false,
+    );
     _trustedDeviceManager.registerTrustAgentCallback(this);
     _updateConfigurationAndStatus();
   }
@@ -64,34 +72,46 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
     return Scaffold(
-      appBar: commonAppBar(
-        context,
-        title: strings.shortUnlockExplanation,
-      ),
+      appBar: commonAppBar(context),
       body: SingleChildScrollView(
+        padding: EdgeInsets.only(top: dimensions.appBarBottomPadding),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Container(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: dimensions.featurePageTopPadding,
-                      right: dimensions.featurePageHorizontalPadding,
-                      left: dimensions.featurePageHorizontalPadding,
-                    ),
-                    child: Text(
-                      strings.trustedDeviceExplanation,
-                      style: Theme.of(context).textTheme.bodyText2,
-                    ),
-                  ),
-                  _toggleButton(),
-                ],
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: dimensions.commonPageHorizontalPadding,
+              ),
+              child: Text(
+                strings.trustedDeviceTitle,
+                style: Theme.of(context).textTheme.headlineMedium,
+                textAlign: TextAlign.left,
               ),
             ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                dimensions.commonPageHorizontalPadding,
+                dimensions.textSpacing,
+                dimensions.commonPageHorizontalPadding,
+                dimensions.featurePageTopPadding,
+              ),
+              child: Text(
+                strings.trustedDeviceExplanation,
+                style: Theme.of(context).textTheme.bodyLarge,
+                textAlign: TextAlign.left,
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.only(
+                left: dimensions.commonPageHorizontalPadding,
+                right: dimensions.commonPageHorizontalPadding,
+                bottom: dimensions.textSpacing,
+              ),
+              child: _toggleButton(),
+            ),
             _divider(),
-            if (_isTrustedDeviceEnabled) ..._enabledEntries()
+            if (_isTrustedDeviceEnabled) ..._enabledEntries(),
           ],
         ),
       ),
@@ -126,90 +146,116 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
 
   Widget _toggleButton() {
     final strings = StringLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.all(_bodyPadding),
-      child: ButtonTheme(
-        height: _buttonHeight,
-        minWidth: _buttonWidth,
-        child: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            foregroundColor: _isTrustedDeviceEnabled
-                ? Theme.of(context).primaryColor
-                : Theme.of(context).colorScheme.onPrimary,
-            backgroundColor: _isTrustedDeviceEnabled
-                ? Theme.of(context).colorScheme.surface
-                : Theme.of(context).primaryColor,
-          ),
-          onPressed: () async {
-            if (_isTrustedDeviceEnabled) {
-              _trustedDeviceManager.stopTrustAgentEnrollment(widget.car);
-            } else {
-              await _navigateToTrustedDeviceInfoPage();
-            }
-            _updateConfigurationAndStatus();
-          },
-          child:
-              Text(_isTrustedDeviceEnabled ? strings.turnOff : strings.turnOn),
+    return SizedBox(
+      width: dimensions.mainButtonWidth,
+      height: dimensions.mainButtonHeight,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          shape: StadiumBorder(),
+          backgroundColor: _isTrustedDeviceEnabled
+              ? Theme.of(context).colorScheme.surface
+              : Theme.of(context).primaryColor,
+          foregroundColor: _isTrustedDeviceEnabled
+              ? Theme.of(context).primaryColor
+              : Theme.of(context).colorScheme.onPrimary,
         ),
+        onPressed: () async {
+          if (_isTrustedDeviceEnabled) {
+            _trustedDeviceManager.stopTrustAgentEnrollment(widget.car);
+          } else {
+            await _navigateToNextEnrollmentPage();
+          }
+          _updateConfigurationAndStatus();
+        },
+        child: Text(_isTrustedDeviceEnabled ? strings.turnOff : strings.turnOn),
       ),
     );
   }
 
-  Future<void> _navigateToTrustedDeviceInfoPage() async {
-    await Navigator.push(
+  /// Navigates to intro page if it is the first time trusted device enrollment
+  /// for this [widget.car], otherwise, directly navigate to enrollment page.
+  Future<void> _navigateToNextEnrollmentPage() async {
+    if (await _trustedDeviceStorage.isFirstTimeEnrollment(widget.car.id)) {
+      await Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) => TrustedDeviceIntroPage(associatedCar: widget.car)));
+          builder: (_) => TrustedDeviceIntroPage(associatedCar: widget.car),
+        ),
+      );
+    } else {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TrustAgentEnrollmentPage(associatedCar: widget.car),
+        ),
+      );
+    }
     _updateConfigurationAndStatus();
   }
 
   List<Widget> _enabledEntries() => [
-        _unlockConfiguration(),
-        _divider(),
-        _recentActivity(),
-        _unlockNotificationToggle(),
-        _unlockNotificationExplanation()
-      ];
+    _unlockConfiguration(),
+    _divider(),
+    _recentActivity(),
+    _unlockNotificationToggle(),
+    _unlockNotificationExplanation(),
+  ];
 
   Widget _divider() => Divider(color: Theme.of(context).dividerColor);
 
   Widget _unlockConfiguration() {
     final strings = StringLocalizations.of(context);
     return Container(
-      padding: EdgeInsets.only(bottom: dimensions.textSpacing),
+      padding: EdgeInsets.symmetric(
+        horizontal: dimensions.commonPageHorizontalPadding,
+        vertical: dimensions.textSpacing,
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          ListTile(
-            title: Text(
+          Padding(
+            padding: EdgeInsets.only(bottom: _listTileTopPadding),
+            child: Text(
               strings.quickUnlockConfigurationLabel,
-              style: Theme.of(context)
-                  .textTheme
-                  .subtitle1
-                  .apply(color: Theme.of(context).colorScheme.onBackground),
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.left,
             ),
           ),
           ListTile(
-              title: Text(strings.quickUnlockSecureOption,
-                  style: Theme.of(context).textTheme.bodyText1),
-              trailing: Visibility(
-                visible: _isDeviceUnlockRequired,
-                child: Icon(Icons.check, color: Theme.of(context).primaryColor),
-              ),
-              onTap: () => setDeviceUnlockRequired(true)),
-          ListTile(
-              title: Text(strings.quickUnlockConvenientOption,
-                  style: Theme.of(context).textTheme.bodyText1),
-              trailing: Visibility(
-                visible: !_isDeviceUnlockRequired,
-                child: Icon(Icons.check, color: Theme.of(context).primaryColor),
-              ),
-              onTap: () => setDeviceUnlockRequired(false)),
-          ListTile(
+            // Overriding the default content padding to be aligned with other
+            // contents on the page.
+            contentPadding: EdgeInsets.symmetric(horizontal: 0.0),
             title: Text(
-                _isDeviceUnlockRequired
-                    ? strings.secureOptionExplanation
-                    : strings.convenientOptionExplanation,
-                style: Theme.of(context).textTheme.bodyText2),
+              strings.quickUnlockSecureOption,
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.apply(color: Theme.of(context).colorScheme.onBackground),
+            ),
+            trailing: Visibility(
+              visible: _isDeviceUnlockRequired,
+              child: Icon(Icons.check, color: Theme.of(context).primaryColor),
+            ),
+            onTap: () => setDeviceUnlockRequired(true),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.symmetric(horizontal: 0.0),
+            title: Text(
+              strings.quickUnlockConvenientOption,
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.apply(color: Theme.of(context).colorScheme.onBackground),
+            ),
+            trailing: Visibility(
+              visible: !_isDeviceUnlockRequired,
+              child: Icon(Icons.check, color: Theme.of(context).primaryColor),
+            ),
+            onTap: () => setDeviceUnlockRequired(false),
+          ),
+          Text(
+            _isDeviceUnlockRequired
+                ? strings.secureOptionExplanation
+                : strings.convenientOptionExplanation,
+            style: Theme.of(context).textTheme.bodyMedium,
+            textAlign: TextAlign.left,
           ),
         ],
       ),
@@ -228,21 +274,20 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
     return InkWell(
       onTap: () {
         Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => UnlockHistoryPage(car: widget.car)));
+          context,
+          MaterialPageRoute(builder: (_) => UnlockHistoryPage(car: widget.car)),
+        );
       },
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: dimensions.featurePageHorizontalPadding,
-          vertical: dimensions.textSpacing,
+        padding: EdgeInsets.only(
+          left: dimensions.commonPageHorizontalPadding,
+          right: dimensions.commonPageHorizontalPadding,
+          top: dimensions.textSpacing,
         ),
         child: Row(
           children: [
             Padding(
-              padding: EdgeInsets.only(
-                right: dimensions.smallIconPadding,
-              ),
+              padding: EdgeInsets.only(right: dimensions.smallIconPadding),
               child: Icon(
                 Icons.access_time,
                 size: dimensions.smallIconSize,
@@ -251,10 +296,9 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
             ),
             Text(
               strings.recentUnlockActivityTitle,
-              style: Theme.of(context)
-                  .textTheme
-                  .subtitle1
+              style: Theme.of(context).textTheme.titleMedium!
                   .apply(color: Theme.of(context).colorScheme.onBackground),
+              textAlign: TextAlign.left,
             ),
           ],
         ),
@@ -266,15 +310,13 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
     final strings = StringLocalizations.of(context);
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: dimensions.featurePageHorizontalPadding,
+        horizontal: dimensions.commonPageHorizontalPadding,
         vertical: dimensions.textSpacing,
       ),
       child: Row(
         children: [
           Padding(
-            padding: EdgeInsets.only(
-              right: dimensions.smallIconPadding,
-            ),
+            padding: EdgeInsets.only(right: dimensions.smallIconPadding),
             child: Icon(
               Icons.notifications_none,
               size: dimensions.smallIconSize,
@@ -283,9 +325,7 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
           ),
           Text(
             strings.unlockNotificationTitle,
-            style: Theme.of(context)
-                .textTheme
-                .subtitle1
+            style: Theme.of(context).textTheme.titleMedium!
                 .apply(color: Theme.of(context).colorScheme.onBackground),
           ),
           Spacer(),
@@ -295,7 +335,9 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
               setState(() {
                 _shouldShowUnlockNotification = isToggled;
                 _trustedDeviceManager.setShowUnlockNotification(
-                    widget.car, isToggled);
+                  widget.car,
+                  isToggled,
+                );
               });
             },
             activeColor: Theme.of(context).primaryColor,
@@ -307,19 +349,24 @@ class TrustedDeviceSettingsState extends State<TrustedDeviceSettingsPage>
 
   Widget _unlockNotificationExplanation() {
     final strings = StringLocalizations.of(context);
-    return ListTile(
-      title: Text(strings.unlockNotificationExplanation,
-          style: Theme.of(context).textTheme.bodyText2),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: dimensions.commonPageHorizontalPadding,
+      ),
+      child: Text(
+        strings.unlockNotificationExplanation,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
     );
   }
 
   void _updateConfigurationAndStatus() async {
-    final isTrustedDeviceEnabled =
-        await _trustedDeviceManager.isTrustedDeviceEnrolled(widget.car);
-    final isDeviceUnlockRequired =
-        await _trustedDeviceManager.isDeviceUnlockRequired(widget.car);
-    final shouldShowUnlockNotification =
-        await _trustedDeviceManager.shouldShowUnlockNotification(widget.car);
+    final isTrustedDeviceEnabled = await _trustedDeviceManager
+        .isTrustedDeviceEnrolled(widget.car);
+    final isDeviceUnlockRequired = await _trustedDeviceManager
+        .isDeviceUnlockRequired(widget.car);
+    final shouldShowUnlockNotification = await _trustedDeviceManager
+        .shouldShowUnlockNotification(widget.car);
     setState(() {
       _isTrustedDeviceEnabled = isTrustedDeviceEnabled;
       _isDeviceUnlockRequired = isDeviceUnlockRequired;

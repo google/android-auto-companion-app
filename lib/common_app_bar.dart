@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import 'package:flutter/material.dart';
-import 'string_localizations.dart';
 
 /// Creates an [AppBar] that provides consistent styling across this
 /// application.
@@ -26,26 +25,28 @@ import 'string_localizations.dart';
 /// navigate back to the previous page
 ///
 /// An optional [title] can also be passed to the `AppBar`. If none is provided,
-/// there will be default text.
+/// it will be left blank.
 ///
 /// Lastly, an affordance for common [actions] is exposed.
-AppBar commonAppBar(BuildContext context,
-    {String title, VoidCallback onBackPressed, List<Widget> actions}) {
+AppBar commonAppBar(
+  BuildContext context, {
+  String? title,
+  VoidCallback? onBackPressed,
+  List<Widget>? actions,
+}) {
   return AppBar(
     // Title is only centered if there is text provided.
     centerTitle: title != null,
     titleSpacing: 0.0,
     elevation: 0.0,
-    backgroundColor: Theme.of(context).backgroundColor,
+    backgroundColor: Theme.of(context).colorScheme.background,
     leading: BackButton(
       color: Theme.of(context).colorScheme.onBackground,
       onPressed: onBackPressed ?? () => Navigator.of(context).pop(),
     ),
     title: Text(
-      title ?? StringLocalizations.of(context).appBarBackLabel,
-      style: Theme.of(context)
-          .textTheme
-          .headline6
+      title ?? '',
+      style: Theme.of(context).textTheme.titleLarge!
           .copyWith(color: Theme.of(context).colorScheme.onBackground),
     ),
     actions: actions,

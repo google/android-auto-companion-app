@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,23 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:automotive_companion/screens/trusted_device_intro_page.dart';
-import 'package:automotive_companion/screens/trusted_device_settings_page.dart';
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/screens/trust_agent_enrollment_page.dart';
+import 'package:android_auto_companion/screens/trusted_device_intro_page.dart';
+import 'package:android_auto_companion/screens/trusted_device_settings_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_manager.dart';
+import 'package:android_auto_companion/trusted_device_storage.dart';
+import 'package:android_auto_companion/widgets/feature_item.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-import '../car.dart';
-import '../string_localizations.dart';
-import '../trusted_device_manager.dart';
-import 'feature_item.dart';
 
 /// Feature item that handles the trusted device feature for the given
 /// [currentCar].
 class TrustedDeviceFeatureItem extends StatefulWidget {
-  final Car currentCar;
+  final Car? currentCar;
 
-  TrustedDeviceFeatureItem({Key key, @required this.currentCar})
-      : super(key: key);
+  TrustedDeviceFeatureItem({Key? key, this.currentCar}) : super(key: key);
 
   @override
   State createState() => TrustedDeviceFeatureItemState();
@@ -37,20 +37,27 @@ class TrustedDeviceFeatureItem extends StatefulWidget {
 @visibleForTesting
 class TrustedDeviceFeatureItemState extends State<TrustedDeviceFeatureItem>
     implements TrustAgentCallback {
-  Car _currentCar;
+  late TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceStorage _trustedDeviceStorage;
 
-  TrustedDeviceManager _trustedDeviceManager;
-
+  Car? _currentCar;
   var _isTrustedDeviceEnabled = false;
 
   @override
   void initState() {
     super.initState();
+
     _currentCar = widget.currentCar;
 
-    _trustedDeviceManager =
-        Provider.of<TrustedDeviceManager>(context, listen: false)
-          ..registerTrustAgentCallback(this);
+    _trustedDeviceManager = Provider.of<TrustedDeviceManager>(
+      context,
+      listen: false,
+    )..registerTrustAgentCallback(this);
+
+    _trustedDeviceStorage = Provider.of<TrustedDeviceStorage>(
+      context,
+      listen: false,
+    );
 
     _updateTrustedDeviceEnrollmentStatus();
   }
@@ -62,8 +69,13 @@ class TrustedDeviceFeatureItemState extends State<TrustedDeviceFeatureItem>
   }
 
   void _updateTrustedDeviceEnrollmentStatus() async {
-    var isTrustedDeviceEnabled =
-        await _trustedDeviceManager.isTrustedDeviceEnrolled(_currentCar);
+    final currentCar = _currentCar;
+    final isTrustedDeviceEnabled = currentCar != null
+        ? await _trustedDeviceManager.isTrustedDeviceEnrolled(currentCar)
+        : false;
+
+    if (!mounted) return;
+
     setState(() {
       _isTrustedDeviceEnabled = isTrustedDeviceEnabled;
     });
@@ -85,7 +97,7 @@ class TrustedDeviceFeatureItemState extends State<TrustedDeviceFeatureItem>
 
   @override
   void onUnenroll(String carId) {
-    if (carId == _currentCar.id) {
+    if (carId == _currentCar?.id) {
       _updateTrustedDeviceEnrollmentStatus();
     }
   }
@@ -100,23 +112,40 @@ class TrustedDeviceFeatureItemState extends State<TrustedDeviceFeatureItem>
     final strings = StringLocalizations.of(context);
 
     return FeatureItem(
-      onTap: () => _handleTrustedDeviceNavigation(),
+      onTap: () => _handleTrustedDeviceNavigation(_currentCar),
       icon: Image(image: AssetImage('assets/images/icon_lock.png')),
       title: strings.shortUnlockExplanation,
       subtitle: strings.trustedDeviceFeatureExplanation,
-      enabled: _isTrustedDeviceEnabled,
+      status: _featureItemStatus,
     );
   }
 
-  void _handleTrustedDeviceNavigation() async {
+  void _handleTrustedDeviceNavigation(Car? currentCar) async {
+    if (currentCar == null) {
+      return;
+    }
+
     Widget nextPage;
     if (_isTrustedDeviceEnabled) {
-      nextPage = TrustedDeviceSettingsPage(car: _currentCar);
+      nextPage = TrustedDeviceSettingsPage(car: currentCar);
     } else {
-      nextPage = TrustedDeviceIntroPage(associatedCar: _currentCar);
+      nextPage =
+          await _trustedDeviceStorage.isFirstTimeEnrollment(currentCar.id)
+          ? TrustedDeviceIntroPage(associatedCar: currentCar)
+          : TrustAgentEnrollmentPage(associatedCar: currentCar);
     }
 
     await Navigator.push(context, MaterialPageRoute(builder: (_) => nextPage));
     _updateTrustedDeviceEnrollmentStatus();
+  }
+
+  FeatureItemStatus get _featureItemStatus {
+    if (_currentCar == null) {
+      return FeatureItemStatus.requiresAssociation;
+    } else if (_isTrustedDeviceEnabled) {
+      return FeatureItemStatus.enabled;
+    } else {
+      return FeatureItemStatus.disabled;
+    }
   }
 }

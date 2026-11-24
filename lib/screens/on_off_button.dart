@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -25,27 +25,30 @@ const _bigButtonPadding = 16.0;
 /// [StatefulWidget] state should be updated by calling [State.setState].
 class OnOffButton extends StatelessWidget {
   final String text;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
   final bool value;
 
-  OnOffButton(this.text, {this.onChanged, @required this.value});
+  OnOffButton(this.text, {this.onChanged, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.symmetric(
-          horizontal: _bigButtonHorizontalMargin,
-          vertical: _bigButtonVerticalMargin),
+        horizontal: _bigButtonHorizontalMargin,
+        vertical: _bigButtonVerticalMargin,
+      ),
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
+          padding: EdgeInsets.all(_bigButtonPadding),
+          shape: StadiumBorder(),
+          backgroundColor: (value || onChanged == null)
+              ? Theme.of(context).colorScheme.surface
+              : Theme.of(context).primaryColor,
           foregroundColor: (value || onChanged == null)
               ? Theme.of(context).primaryColor
               : Theme.of(context).colorScheme.onPrimary,
-          backgroundColor: (value || onChanged == null)
-              ? Theme.of(context).colorScheme.surface
-              : Theme.of(context).primaryColor, padding: EdgeInsets.all(_bigButtonPadding),
         ),
-        onPressed: (onChanged == null) ? null : () => onChanged(!value),
+        onPressed: (onChanged == null) ? null : () => onChanged?.call(!value),
         child: Text(text),
       ),
     );

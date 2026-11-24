@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,19 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
+import 'package:android_auto_companion/association_manager.dart';
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/connection_manager.dart';
+import 'package:android_auto_companion/routing/association_navigator_mixin.dart';
+import 'package:android_auto_companion/screens/bluetooth_warning_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/bluetooth_state.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
-
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../connection_manager.dart';
-import '../string_localizations.dart';
-import '../values/bluetooth_state.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'bluetooth_warning_page.dart';
-import 'connecting_to_car_page.dart';
+import 'package:flutter_svg/svg.dart';
 
 const _buttonHorizontalPadding = 24.0;
 
@@ -33,9 +32,9 @@ const _buttonHorizontalPadding = 24.0;
 /// This screen will prompt the user whether or not they wish to connect to the
 /// car or to indicate that the car found isn't the one they're looking for.
 class OneCarFoundPage extends StatefulWidget {
-  final carToConnect;
+  final Car carToConnect;
 
-  OneCarFoundPage({Key key, @required this.carToConnect}) : super(key: key);
+  OneCarFoundPage({Key? key, required this.carToConnect}) : super(key: key);
 
   @override
   State createState() => OneCarFoundPageState();
@@ -43,22 +42,26 @@ class OneCarFoundPage extends StatefulWidget {
 
 @visibleForTesting
 class OneCarFoundPageState extends State<OneCarFoundPage>
-    implements ConnectionCallback, DiscoveryCallback {
-  ConnectionManager _connectionManager;
+    with AssociationNavigatorMixin
+    implements BluetoothStateCallback {
+  late AssociationManager _associationManager;
+  late ConnectionManager _connectionManager;
 
   @override
   void initState() {
     super.initState();
-    _connectionManager = Provider.of<ConnectionManager>(context, listen: false);
-    _connectionManager.registerConnectionCallback(this);
-    _connectionManager.registerDiscoveryCallback(this);
+    _associationManager = Provider.of<AssociationManager>(
+      context,
+      listen: false,
+    );
+    _connectionManager = Provider.of<ConnectionManager>(context, listen: false)
+      ..registerBluetoothStateCallback(this);
   }
 
   @override
   void dispose() {
     super.dispose();
-    _connectionManager.unregisterConnectionCallback(this);
-    _connectionManager.unregisterDiscoveryCallback(this);
+    _connectionManager.unregisterBluetoothStateCallback(this);
   }
 
   @override
@@ -67,7 +70,7 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
 
     return WillPopScope(
       onWillPop: () async {
-        _connectionManager.clearCurrentAssociation();
+        _associationManager.clearCurrentAssociation();
         return true;
       },
       child: Scaffold(
@@ -91,24 +94,26 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
                 child: Text(
                   strings.vehicleFoundTitle(widget.carToConnect.name),
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.displaySmall,
                 ),
               ),
               Padding(
                 padding: EdgeInsets.symmetric(
-                    horizontal: dimensions.pageHorizontalPadding),
+                  horizontal: dimensions.pageHorizontalPadding,
+                ),
                 child: Text(
                   strings.connectConfirmationExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
-              Spacer(),
-              SvgPicture.asset('assets/images/ill_carSignal.svg'),
-              Spacer(),
+              Expanded(
+                child: SvgPicture.asset('assets/images/ill_carSignal.svg'),
+              ),
               Padding(
-                padding:
-                    EdgeInsets.symmetric(horizontal: _buttonHorizontalPadding),
+                padding: EdgeInsets.symmetric(
+                  horizontal: dimensions.commonPageHorizontalPadding,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -122,17 +127,21 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
                     ),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.background,
+                        minimumSize: Size(
+                          dimensions.smallActionButtonWidth,
+                          dimensions.smallActionButtonHeight,
+                        ),
+                        shape: StadiumBorder(),
+                        foregroundColor: Theme.of(context)
+                            .colorScheme
+                            .background,
+                        backgroundColor: Theme.of(context).primaryColor,
                       ),
                       onPressed: () {
-                        _connectionManager.associateCar(widget.carToConnect.id);
-                        Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => ConnectingPage()));
+                        _associationManager.associateCar(widget.carToConnect);
                       },
                       child: Text(strings.connectButtonLabel),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -144,38 +153,21 @@ class OneCarFoundPageState extends State<OneCarFoundPage>
   }
 
   @override
-  void onCarDiscovered(Car car) {
-    // Ignore any newly discovered cars because this page should only display
-    // on car to connect to. If the car is not what the user expects, there is
-    // a button to restart the scan.
-  }
-
-  @override
-  void onDiscoveryError() {}
-
-  @override
-  void onDiscoveryCancelled() {}
-
-  @override
-  void onAssociationStarted() {}
-
-  @override
   void onBluetoothStateChanged(String newState) {
     if (newState == BluetoothState.off) {
       _navigateToBluetoothWarningPage();
     }
   }
 
-  @override
-  void onCarConnectionStatusChange(String carId, CarConnectionStatus status) {}
-
   void _navigateBack() {
-    _connectionManager.clearCurrentAssociation();
+    _associationManager.clearCurrentAssociation();
     Navigator.of(context).pop();
   }
 
   void _navigateToBluetoothWarningPage() {
     Navigator.pushReplacement(
-        context, MaterialPageRoute(builder: (_) => BluetoothWarningPage()));
+      context,
+      MaterialPageRoute(builder: (_) => BluetoothWarningPage()),
+    );
   }
 }

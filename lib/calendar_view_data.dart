@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'dart:ui' show Color, hashValues;
+import 'dart:ui' show Color;
 
 /// Represents a calendar on the user's device, bundling all information that
 /// are required in the UI.
@@ -24,32 +24,33 @@ class CalendarViewData {
   final String title;
 
   /// The color of this calendar.
-  final Color color;
+  final Color? color;
 
   /// The name of the account that owns this calendar.
   ///
   /// For example, "someone@company.com".
-  final String account;
+  final String? account;
 
   /// Whether the calendar should be marked in the UI as selected.
   bool isSelected = false;
 
-  // TODO(jdp) Make all parameters required.
+  // TODO Make all parameters required.
   CalendarViewData(this.id, this.title, [this.color, this.account]);
 
   CalendarViewData.fromJson(Map<String, dynamic> json)
-      : this(
-            json['id'],
-            json['title'],
-            json['color'] != null ? Color(json['color']) : null,
-            json['account']);
+    : this(
+        json['id'],
+        json['title'],
+        json['color'] != null ? Color(json['color']) : null,
+        json['account'],
+      );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'color': color != null ? color.value : null,
-        'account': account,
-      };
+    'id': id,
+    'title': title,
+    'color': color?.value,
+    'account': account,
+  };
 
   @override
   bool operator ==(o) =>
@@ -60,7 +61,7 @@ class CalendarViewData {
       o.account == account;
 
   @override
-  int get hashCode => hashValues(title, id, color, account);
+  int get hashCode => Object.hash(title, id, color, account);
 
   @override
   String toString() =>

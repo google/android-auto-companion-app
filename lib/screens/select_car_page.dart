@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,18 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/association_manager.dart';
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/connection_manager.dart';
+import 'package:android_auto_companion/routing/association_navigator_mixin.dart';
+import 'package:android_auto_companion/screens/bluetooth_warning_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/bluetooth_state.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
-import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:provider/provider.dart';
-
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../connection_manager.dart';
-import '../string_localizations.dart';
-import '../values/bluetooth_state.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'bluetooth_warning_page.dart';
-import 'connecting_to_car_page.dart';
 
 const _carVerticalPadding = 10.0;
 const _carListTopPadding = 64.0;
@@ -31,9 +30,9 @@ const _carListTopPadding = 64.0;
 /// Page which shows the list of cars which are broadcasting.
 class SelectCarPage extends StatefulWidget {
   /// A list of cars that can be associated with.
-  final discoveredCars;
+  final Iterable<Car> discoveredCars;
 
-  SelectCarPage({Key key, @required this.discoveredCars}) : super(key: key);
+  SelectCarPage({Key? key, required this.discoveredCars}) : super(key: key);
 
   @override
   State createState() => SelectCarPageState();
@@ -41,24 +40,32 @@ class SelectCarPage extends StatefulWidget {
 
 @visibleForTesting
 class SelectCarPageState extends State<SelectCarPage>
-    implements ConnectionCallback, DiscoveryCallback {
-  ConnectionManager _connectionManager;
+    with AssociationNavigatorMixin
+    implements BluetoothStateCallback, DiscoveryCallback {
+  late AssociationManager _associationManager;
+  late ConnectionManager _connectionManager;
+
   final _discoveredCars = <Car>{};
 
   @override
   void initState() {
     super.initState();
     _discoveredCars.addAll(widget.discoveredCars);
-    _connectionManager = Provider.of<ConnectionManager>(context, listen: false);
-    _connectionManager.registerConnectionCallback(this);
-    _connectionManager.registerDiscoveryCallback(this);
+    _associationManager = Provider.of<AssociationManager>(
+      context,
+      listen: false,
+    );
+    _connectionManager = Provider.of<ConnectionManager>(context, listen: false)
+      ..registerBluetoothStateCallback(this)
+      ..registerDiscoveryCallback(this);
   }
 
   @override
   void dispose() {
     super.dispose();
-    _connectionManager.unregisterConnectionCallback(this);
-    _connectionManager.unregisterDiscoveryCallback(this);
+    _connectionManager
+      ..unregisterBluetoothStateCallback(this)
+      ..unregisterDiscoveryCallback(this);
     _discoveredCars.clear();
   }
 
@@ -68,14 +75,17 @@ class SelectCarPageState extends State<SelectCarPage>
 
     return WillPopScope(
       onWillPop: () async {
-        _connectionManager.clearCurrentAssociation();
+        _associationManager.clearCurrentAssociation();
         return true;
       },
       child: Scaffold(
-        appBar: commonAppBar(context, onBackPressed: () {
-          Navigator.of(context).pop();
-          _connectionManager.clearCurrentAssociation();
-        }),
+        appBar: commonAppBar(
+          context,
+          onBackPressed: () {
+            Navigator.of(context).pop();
+            _associationManager.clearCurrentAssociation();
+          },
+        ),
         body: Container(
           alignment: Alignment.topCenter,
           padding: EdgeInsets.only(bottom: dimensions.pageBottomPadding),
@@ -92,7 +102,7 @@ class SelectCarPageState extends State<SelectCarPage>
                 child: Text(
                   strings.selectCarTitle,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  style: Theme.of(context).textTheme.displaySmall,
                 ),
               ),
 
@@ -107,7 +117,7 @@ class SelectCarPageState extends State<SelectCarPage>
                 child: Text(
                   strings.selectCarExplanation,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
 
@@ -120,7 +130,7 @@ class SelectCarPageState extends State<SelectCarPage>
                   child: Text(
                     strings.selectCarListTitle,
                     textAlign: TextAlign.left,
-                    style: Theme.of(context).textTheme.subtitle1,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
               ),
@@ -156,10 +166,7 @@ class SelectCarPageState extends State<SelectCarPage>
       itemBuilder: (context, index) => Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          Divider(),
-          _carItem(_discoveredCars.elementAt(index)),
-        ],
+        children: [Divider(), _carItem(_discoveredCars.elementAt(index))],
       ),
     );
   }
@@ -169,9 +176,7 @@ class SelectCarPageState extends State<SelectCarPage>
   Widget _carItem(Car car) {
     return InkWell(
       onTap: () {
-        _connectionManager.associateCar(car.id);
-        Navigator.pushReplacement(
-            context, MaterialPageRoute(builder: (_) => ConnectingPage()));
+        _associationManager.associateCar(car);
       },
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: _carVerticalPadding),
@@ -180,16 +185,15 @@ class SelectCarPageState extends State<SelectCarPage>
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
             Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: dimensions.smallIconPadding),
+              padding: EdgeInsets.symmetric(
+                horizontal: dimensions.smallIconPadding,
+              ),
               child: Icon(Icons.directions_car),
             ),
             Expanded(
               child: Text(
                 car.name,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyText1
+                style: Theme.of(context).textTheme.bodyLarge!
                     .apply(color: Theme.of(context).colorScheme.onBackground),
               ),
             ),
@@ -213,10 +217,7 @@ class SelectCarPageState extends State<SelectCarPage>
   void onDiscoveryError() {}
 
   @override
-  void onDiscoveryCancelled() {}
-
-  @override
-  void onAssociationStarted() {}
+  void onDiscoveryFailed() {}
 
   @visibleForTesting
   @override
@@ -226,19 +227,19 @@ class SelectCarPageState extends State<SelectCarPage>
     });
 
     if (newState == BluetoothState.on) {
-      _connectionManager.scanForCarsToAssociate(
-          StringLocalizations.of(context).associationNamePrefix);
+      _associationManager.scanForCarsToAssociate(
+        StringLocalizations.of(context).associationNamePrefix,
+      );
     } else {
       _navigateToBluetoothWarningPage();
     }
   }
 
-  @override
-  void onCarConnectionStatusChange(String carId, CarConnectionStatus status) {}
-
   void _navigateToBluetoothWarningPage() {
     Navigator.pushReplacement(
-        context, MaterialPageRoute(builder: (_) => BluetoothWarningPage()));
+      context,
+      MaterialPageRoute(builder: (_) => BluetoothWarningPage()),
+    );
   }
 
   /// Initiates a refresh of the car list by re-scanning for cars that can be
@@ -248,7 +249,8 @@ class SelectCarPageState extends State<SelectCarPage>
       _discoveredCars.clear();
     });
 
-    _connectionManager.scanForCarsToAssociate(
-        StringLocalizations.of(context).associationNamePrefix);
+    _associationManager.scanForCarsToAssociate(
+      StringLocalizations.of(context).associationNamePrefix,
+    );
   }
 }

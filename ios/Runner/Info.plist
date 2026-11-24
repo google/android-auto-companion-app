@@ -2,56 +2,120 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
-	<key>CFBundleExecutable</key>
-	<string>$(EXECUTABLE_NAME)</string>
-	<key>CFBundleIdentifier</key>
-	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>Companion App</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$(FLUTTER_BUILD_NAME)</string>
-	<key>CFBundleSignature</key>
-	<string>????</string>
-	<key>CFBundleVersion</key>
-	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>UILaunchStoryboardName</key>
-	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Allows this app to discover and connect to nearby cars.</string>
-	<key>NSCalendarsUsageDescription</key>
-	<string>To display event information on your car screen, this app needs to read your calendars</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>To display event information on your car screen, this app needs to read your calendars</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>bluetooth-central</string>
-	</array>
-	<key>CADisableMinimumFrameDurationOnPhone</key>
-	<true/>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+  </array>
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>bluetooth-central</string>
+    <string>processing</string>
+  </array>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Companion App</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSRequiresIPhoneOS</key>
+  <true/>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Allows this app to discover and connect to nearby cars.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Allows this app to use the camera to scan QR codes.</string>
+  <key>UILaunchStoryboardName</key>
+  <string>LaunchScreen</string>
+  <key>UIMainStoryboardFile</key>
+  <string>Main</string>
+  <key>UIRequiredDeviceCapabilities</key>
+  <array>
+    <string>arm64</string>
+  </array>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+  </array>
+  <key>UIViewControllerBasedStatusBarAppearance</key>
+  <false/>
+  <key>NSCalendarsUsageDescription</key>
+  <string>To display event information on your car screen, this app needs to read your calendars.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>To display event information on your car screen, this app needs to read your calendars.</string>
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Android Auto Log</string>
+      <key>CFBundleTypeRole</key>
+      <string>None</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>aalog</string>
+      </array>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.google.aa.log</string>
+      </array>
+      <key>CFBundleTypeIconFiles</key>
+      <array>
+        <string>log_icon_22x29.png</string>
+        <string>log_icon_44x58.png</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIdentifier</key>
+      <string>com.google.aa.log</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>aalog</string>
+        </array>
+      </dict>
+      <key>UTTypeIconFiles</key>
+      <array>
+        <string>log_icon_22x29.png</string>
+        <string>log_icon_44x58.png</string>
+      </array>
+    </dict>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLName</key>
+      <string>com.google.trusteddevice</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>companion</string>
+      </array>
+    </dict>
+  </array>
+    <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Discovering a nearby car for reconnection.</string>
+  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+  <string>Discovering a nearby car for reconnection.</string>
 </dict>
 </plist>

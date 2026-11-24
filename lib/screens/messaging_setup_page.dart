@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,102 +12,93 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/messaging_channel_handler.dart';
+import 'package:android_auto_companion/screens/feature_reminder_snackbar.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../common_app_bar.dart';
-import '../messaging_channel_handler.dart';
-import '../string_localizations.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'on_off_button.dart';
+/// Messaging setup page for introducing the need of Notification access.
+class MessagingSetupPage extends StatelessWidget {
+  final Car car;
+  final _instructionImage = AssetImage(
+    'assets/images/img_notificationInstruction.png',
+  );
 
-/// Main page which is the messaging setup page.
-class MessagingSetupPage extends StatefulWidget {
-  final bool messagingSyncEnabled;
-  final String carId;
-  MessagingSetupPage(
-      {Key key, @required this.messagingSyncEnabled, @required this.carId})
-      : super(key: key);
-
-  @override
-  State<StatefulWidget> createState() =>
-      _MessagingSettingState(messagingSyncEnabled);
-}
-
-class _MessagingSettingState extends State<MessagingSetupPage> {
-  MessagingMethodChannelHandler _channelHandler;
-  bool _messagingSyncEnabled = false;
-
-  _MessagingSettingState(bool messagingSyncEnabled) {
-    _messagingSyncEnabled = messagingSyncEnabled;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _channelHandler =
-        Provider.of<MessagingMethodChannelHandler>(context, listen: false);
-  }
-
-  void _updateSyncState(bool isEnabled) {
-    setState(() {
-      _messagingSyncEnabled = isEnabled;
-    });
-    _channelHandler.setMessagingEnabled(widget.carId, _messagingSyncEnabled);
-  }
+  MessagingSetupPage({required this.car}) : super();
 
   @override
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
+
     return Scaffold(
-      appBar: commonAppBar(
-        context,
-        title: strings.messagingFeatureSetupTitle,
-      ),
-      body: SingleChildScrollView(
-        child: Container(
-          margin: EdgeInsets.only(
-            top: dimensions.appBarBottomPadding,
-            left: dimensions.featurePageHorizontalPadding,
-            right: dimensions.featurePageHorizontalPadding,
-            bottom: dimensions.pageBottomPadding,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                strings.messagingFeatureSetupSubtitle,
-                style: Theme.of(context).textTheme.bodyText2,
+      appBar: commonAppBar(context),
+      body: Container(
+        margin: EdgeInsets.only(
+          top: dimensions.appBarBottomPadding,
+          bottom: dimensions.pageBottomPadding,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: dimensions.commonPageHorizontalPadding,
               ),
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: 12.0),
-                child: OnOffButton(
-                  _messagingSyncEnabled ? strings.turnOff : strings.turnOn,
-                  value: _messagingSyncEnabled,
-                  onChanged: _updateSyncState,
-                ),
+              child: Text(
+                strings.messagingSetupTitle,
+                style: Theme.of(context).textTheme.displayMedium,
+                textAlign: TextAlign.left,
               ),
-              Visibility(
-                visible: _messagingSyncEnabled,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Divider(color: Theme.of(context).dividerColor),
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: dimensions.textSpacing,
-                      ),
-                      child: Text(
-                        strings.messagingFeatureSetupCTA,
-                        style: Theme.of(context).textTheme.bodyText2,
-                        textAlign: TextAlign.left,
-                      ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                dimensions.commonPageHorizontalPadding,
+                dimensions.textSpacing,
+                dimensions.commonPageHorizontalPadding,
+                dimensions.pageBottomPadding,
+              ),
+              child: Text(
+                strings.messagingSetupSubtitle,
+                style: Theme.of(context).textTheme.bodyLarge,
+                textAlign: TextAlign.left,
+              ),
+            ),
+            Expanded(child: Image(image: _instructionImage)),
+            Spacer(),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: dimensions.commonPageHorizontalPadding,
+              ),
+              child: ElevatedButton(
+                style: ButtonStyle(
+                  minimumSize: MaterialStateProperty.all(
+                    Size(
+                      dimensions.mainButtonWidth,
+                      dimensions.mainButtonHeight,
                     ),
-                  ],
+                  ),
+                  shape: MaterialStateProperty.all(StadiumBorder()),
                 ),
+                onPressed: () {
+                  final onSuccess = () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      FeatureReminderSnackbar(strings.messageSyncSnackbar),
+                    );
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  };
+                  Provider.of<MessagingMethodChannelHandler>(
+                    context,
+                    listen: false,
+                  ).enableMessagingSync(car.id, onSuccess, null);
+                },
+                child: Text(strings.actionContinue),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

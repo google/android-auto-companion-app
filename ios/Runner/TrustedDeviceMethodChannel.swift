@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,11 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import AndroidAutoConnectedDeviceManager
-import AndroidAutoLogger
-import CoreBluetooth
-import Flutter
+private import AVFoundation
+public import AndroidAutoConnectedDeviceManager
+private import AndroidAutoLogger
+public import CoreBluetooth
+@preconcurrency public import Flutter
+internal import Foundation
 import LocalAuthentication
+private import SafariServices
+@preconcurrency private import UserNotifications
 
 /// The possible errors that can result from a phone-initiated enrollment in trusted device.
 private enum TrustedDeviceEnrollmentError: Int {
@@ -27,7 +31,7 @@ private enum TrustedDeviceEnrollmentError: Int {
 
 /// This is the class used to setup Flutter method channel, handle and invoke any methods from and
 /// to Flutter app.
-@available(iOS 10.0, *)
+@MainActor
 public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
   private static let unlockNotificationIdentifier = "trusted-device-unlock-succeed"
@@ -40,19 +44,22 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
   private let connectedDeviceMethodChannel: FlutterMethodChannel
   private let trustedDeviceMethodChannel: FlutterMethodChannel
+  private let loggingMethodChannel: FlutterMethodChannel
   private let flutterViewController: FlutterViewController
 
   private let storage = UserDefaults.standard
+
+  private var beaconManager: (any BeaconManager)?
+  private var outOfBandAssociationURL: URL? = nil
+  // Contains car IDs that are associated as part of SUW flow.
+  // This set usually contains zero or one entry.
+  private var carsForSetupProfile: Set<String> = []
 
   /// Whether log file sharing is supported.
   ///
   /// The implementation depends on the share sheet which is supported in iOS 13+.
   private var isLogSharingSupported: Bool {
-    if #available(iOS 13, *) {
-      return true
-    } else {
-      return false
-    }
+    return true
   }
 
   /// The most recently received unlock status for a car
@@ -80,20 +87,37 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
     /// An associated car has been disconnected.
     case disconnected = 2
+
+    /// An error that requires the user to remove the classic BT bonding in Settings to re-connect.
+    case peerRemovedPairingInfo = 3
   }
 
   public init(_ controller: FlutterViewController) {
+    let connectionManager = Self.makeConnectionManager()
+    let uuidConfig = connectionManager.uuidConfig
+
     flutterViewController = controller
     connectedDeviceMethodChannel = FlutterMethodChannel(
-      name: ConnectedDeviceConstants.channel,
+      name: FLTConnectedDeviceConstants.channel,
       binaryMessenger: controller.binaryMessenger)
     trustedDeviceMethodChannel = FlutterMethodChannel(
-      name: TrustedDeviceConstants.channel,
+      name: FLTTrustedDeviceConstants.channel,
+      binaryMessenger: controller.binaryMessenger)
+    loggingMethodChannel = FlutterMethodChannel(
+      name: FLTLoggingConstants.channel,
       binaryMessenger: controller.binaryMessenger)
 
-    super.init()
+    super.init(connectionManager: connectionManager)
+
+    Task {
+      beaconManager = await BeaconManagerFactory().makeBeaconManager(
+        connectedCarManager: connectionManager,
+        uuidConfig: uuidConfig
+      )
+    }
 
     setUpTrustedDeviceCallHandler()
+    setUpLoggingCallHandler()
     setUpConnectedDeviceCallHandler()
   }
 
@@ -102,33 +126,37 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
   }
 
   nonisolated private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let flutterFunction = SendableFlutterFunction(call: call, result: result)
+
     Task { @MainActor [weak self] in
+      let (call, result) = (flutterFunction.call, flutterFunction.result)
       switch call.method {
-      case TrustedDeviceConstants.openSecuritySettings:
+
+      case FLTTrustedDeviceConstants.open_SECURITY_SETTINGS:
         self?.openSettings()
 
-      case TrustedDeviceConstants.enrollTrustAgent:
+      case FLTTrustedDeviceConstants.enroll_TRUST_AGENT:
         self?.invokeEnrollForTrustAgent(methodCall: call)
 
-      case TrustedDeviceConstants.stopTrustAgentEnrollment:
+      case FLTTrustedDeviceConstants.stop_TRUST_AGENT_ENROLLMENT:
         self?.invokeStopEnrollment(methodCall: call)
 
-      case TrustedDeviceConstants.getUnlockHistory:
+      case FLTTrustedDeviceConstants.get_UNLOCK_HISTORY:
         self?.invokeRetrieveUnlockHistory(methodCall: call, result: result)
 
-      case TrustedDeviceConstants.isTrustedDeviceEnrolled:
+      case FLTTrustedDeviceConstants.is_TRUSTED_DEVICE_ENROLLED:
         self?.invokeIsTrustedDeviceEnrolled(methodCall: call, result: result)
 
-      case TrustedDeviceConstants.isDeviceUnlockRequired:
+      case FLTTrustedDeviceConstants.is_DEVICE_UNLOCK_REQUIRED:
         self?.invokeIsDeviceUnlockRequired(methodCall: call, result: result)
 
-      case TrustedDeviceConstants.setDeviceUnlockRequired:
+      case FLTTrustedDeviceConstants.set_DEVICE_UNLOCK_REQUIRED:
         self?.invokeSetDeviceUnlockRequired(methodCall: call)
 
-      case TrustedDeviceConstants.shouldShowUnlockNotification:
+      case FLTTrustedDeviceConstants.should_SHOW_UNLOCK_NOTIFICATION:
         self?.invokeShouldShowUnlockNotification(methodCall: call, result: result)
 
-      case TrustedDeviceConstants.setShowUnlockNotification:
+      case FLTTrustedDeviceConstants.set_SHOW_UNLOCK_NOTIFICATION:
         self?.invokeSetShowUnlockNotification(methodCall: call)
 
       default:
@@ -137,51 +165,23 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     }
   }
 
-  private func setUpConnectedDeviceCallHandler() {
-    connectedDeviceMethodChannel.setMethodCallHandler { [weak self] (call, result) in
+  private func setUpLoggingCallHandler() {
+    loggingMethodChannel.setMethodCallHandler { (call, result) in
       Task { @MainActor [weak self] in
         guard let self else { return }
-        
+
         switch call.method {
-        case ConnectedDeviceConstants.isBluetoothEnabled:
-          result(self.connectionManager.state.isPoweredOn)
-          
-        case ConnectedDeviceConstants.isBluetoothPermissionGranted:
-          self.invokeIsBluetoothPermissionGranted(result: result)
-          
-        case ConnectedDeviceConstants.scanForCarsToAssociate:
-          self.scanForCarsToAssociate(methodCall: call)
-          
-        case ConnectedDeviceConstants.openApplicationDetailsSettings:
-          self.openSettings()
-          
-        case ConnectedDeviceConstants.openBluetoothSettings:
-          self.openSettings()
-          
-        case ConnectedDeviceConstants.associateCar:
-          self.invokeAssociateCar(methodCall: call)
-          
-        case ConnectedDeviceConstants.getAssociatedCars:
-          self.invokeRetrieveAssociatedCars(methodCall: call, result: result)
-          
-        case ConnectedDeviceConstants.getConnectedCars:
-          self.invokeRetrieveConnectedCars(methodCall: call, result: result)
-          
-        case ConnectedDeviceConstants.connectToAssociatedCars:
-          self.connectionManager.connectToAssociatedCars()
-          
-        case ConnectedDeviceConstants.clearCurrentAssociation:
-          self.connectionManager.clearCurrentAssociation()
-          
-        case ConnectedDeviceConstants.clearAssociation:
-          self.invokeClearAssociation(methodCall: call, result: result)
-          
-        case ConnectedDeviceConstants.renameCar:
-          self.invokeRenameCar(methodCall: call, result: result)
-          
-        case ConnectedDeviceConstants.isCarConnected:
-          self.invokeIsConnected(methodCall: call, result: result)
-          
+        case FLTLoggingConstants.is_LOG_SHARING_SUPPORTED:
+          result(self.isLogSharingSupported)
+
+        case FLTLoggingConstants.share_LOGS:
+          self.shareLogs(methodCall: call)
+
+        case FLTLoggingConstants.generate_LOG_FILES:
+          self.fetchLogFileFromConnectedCars()
+
+        case FLTLoggingConstants.get_LOG_FILE_NAMES:
+          self.invokeRetrieveLogFileNames(methodCall: call, result: result)
         default:
           result(FlutterMethodNotImplemented)
         }
@@ -189,11 +189,90 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     }
   }
 
+  private func setUpConnectedDeviceCallHandler() {
+    connectedDeviceMethodChannel.setMethodCallHandler { (call, result) in
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+
+        switch call.method {
+        case FLTConnectedDeviceConstants.is_NEW_OOB_DATA_AVAILABLE:
+          self.invokeIsNewOobDataAvailable(result: result)
+
+        case FLTConnectedDeviceConstants.is_SETUP_PROFILE:
+          self.invokeIsSetupProfile(methodCall: call, result: result)
+
+        case FLTConnectedDeviceConstants.is_BLUETOOTH_ENABLED:
+          self.invokeIsBluetoothEnabled(result: result)
+
+        case FLTConnectedDeviceConstants.is_QR_CODE_SUPPORTED: result(true)
+
+        case FLTConnectedDeviceConstants.is_CAMERA_PERMISSION_GRANTED:
+          self.invokeIsCameraPermissionGranted(result: result)
+
+        case FLTConnectedDeviceConstants.request_CAMERA_PERMISSION:
+          self.invokeRequestCameraPermission(result: result)
+
+        case FLTConnectedDeviceConstants.is_NOTIFICATION_PERMISSION_GRANTED:
+          await self.invokeIsNotificationPermissionGranted(result: result)
+
+        case FLTConnectedDeviceConstants.request_NOTIFICATION_PERMISSION:
+          self.invokeRequestNotificationPermission()
+
+        case FLTConnectedDeviceConstants.is_BLUETOOTH_PERMISSION_GRANTED:
+          self.invokeIsBluetoothPermissionGranted(result: result)
+
+        case FLTConnectedDeviceConstants.is_MANAGED_PROFILE: result(false)
+
+        case FLTConnectedDeviceConstants.scan_FOR_CARS_TO_ASSOCIATE:
+          self.scanForCarsToAssociate(methodCall: call)
+
+        case FLTConnectedDeviceConstants.open_APPLICATION_DETAILS_SETTINGS:
+          self.openSettings()
+
+        case FLTConnectedDeviceConstants.open_BLUETOOTH_SETTINGS:
+          self.openSettings()
+
+        case FLTConnectedDeviceConstants.decode_URI:
+          self.invokeHandleURIRequest(methodCall: call, result: result)
+
+        case FLTConnectedDeviceConstants.associate_CAR:
+          self.invokeAssociateCar(methodCall: call)
+
+        case FLTConnectedDeviceConstants.get_ASSOCIATED_CARS:
+          self.invokeRetrieveAssociatedCars(methodCall: call, result: result)
+
+        case FLTConnectedDeviceConstants.get_CONNECTED_CARS:
+          self.invokeRetrieveConnectedCars(methodCall: call, result: result)
+
+        case FLTConnectedDeviceConstants.connect_TO_ASSOCIATED_CARS:
+          self.connectionManager.connectToAssociatedCars()
+
+        case FLTConnectedDeviceConstants.clear_CURRENT_ASSOCIATION:
+          self.connectionManager.clearCurrentAssociation()
+          self.outOfBandAssociationURL = nil
+
+        case FLTConnectedDeviceConstants.clear_ASSOCIATION:
+          self.invokeClearAssociation(methodCall: call, result: result)
+
+        case FLTConnectedDeviceConstants.rename_CAR:
+          self.invokeRenameCar(methodCall: call, result: result)
+
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+  }
+
+  override public func onAssociationRequestReceived(request: URL) {
+    outOfBandAssociationURL = request
+  }
+
   override public func onStateChange(state: any RadioState) {
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onStateChanged,
+      FLTConnectedDeviceConstants.on_STATE_CHANGED,
       arguments: [
-        ConnectedDeviceConstants.connectionManagerStateKey: state.toBluetoothState()
+        FLTConnectedDeviceConstants.connection_MANAGER_STATE_KEY: state.toBluetoothState()
       ],
       methodChannel: connectedDeviceMethodChannel
     )
@@ -201,11 +280,29 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
   override public func onConnection(car: Car) {
     var arguments = car.toDictionary()
-    arguments[ConnectedDeviceConstants.carConnectionStatusKey] =
+    arguments[FLTConnectedDeviceConstants.car_CONNECTION_STATUS_KEY] =
       String(CarConnectionStatus.detected.rawValue)
 
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onCarConnectionStatusChange,
+      FLTConnectedDeviceConstants.on_CAR_CONNECTION_STATUS_CHANGE,
+      arguments: arguments,
+      methodChannel: connectedDeviceMethodChannel
+    )
+  }
+
+  override public func onConnectionError(car: Car, error: Error) {
+    self.log("Received \(car) onConnectionError: \(error).")
+    guard error is ConnectionError else {
+      self.log.error("Unknown connection error \(error) with \(car). Ignored.")
+      return
+    }
+
+    var arguments = car.toDictionary()
+    arguments[FLTConnectedDeviceConstants.car_CONNECTION_STATUS_KEY] =
+      String(CarConnectionStatus.peerRemovedPairingInfo.rawValue)
+
+    invokeFlutterMethod(
+      FLTConnectedDeviceConstants.on_CAR_CONNECTION_STATUS_CHANGE,
       arguments: arguments,
       methodChannel: connectedDeviceMethodChannel
     )
@@ -213,23 +310,25 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
   override public func onSecureChannelSetup(car: Car) {
     var arguments = car.toDictionary()
-    arguments[ConnectedDeviceConstants.carConnectionStatusKey] =
+    arguments[FLTConnectedDeviceConstants.car_CONNECTION_STATUS_KEY] =
       String(CarConnectionStatus.connected.rawValue)
 
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onCarConnectionStatusChange,
+      FLTConnectedDeviceConstants.on_CAR_CONNECTION_STATUS_CHANGE,
       arguments: arguments,
       methodChannel: connectedDeviceMethodChannel
     )
   }
 
   override public func onDisconnection(car: Car) {
+    carsForSetupProfile.remove(car.id)
+
     var arguments = car.toDictionary()
-    arguments[ConnectedDeviceConstants.carConnectionStatusKey] =
+    arguments[FLTConnectedDeviceConstants.car_CONNECTION_STATUS_KEY] =
       String(CarConnectionStatus.disconnected.rawValue)
 
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onCarConnectionStatusChange,
+      FLTConnectedDeviceConstants.on_CAR_CONNECTION_STATUS_CHANGE,
       arguments: arguments,
       methodChannel: connectedDeviceMethodChannel
     )
@@ -256,11 +355,57 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     }
   }
 
+  /// Provide the available log files to the flutter UI.
+  private func invokeRetrieveLogFileNames(methodCall: FlutterMethodCall, result: FlutterResult) {
+    let urls = LoggingHandlers.archiver.getLogURLs()
+    let fileNames = urls.map { $0.lastPathComponent }
+    result(fileNames)
+  }
+
+  /// Share the logs the user selected.
+  private func shareLogs(methodCall: FlutterMethodCall) {
+    guard isLogSharingSupported else {
+      log.error("Log sharing is unsupported. Ignoring.")
+      return
+    }
+
+    guard let fileNameMap = methodCall.arguments as? [String: [String]] else {
+      log.error("Trust agent share logs with invalid filenames. Ignoring.")
+      return
+    }
+
+    guard let fileNames = fileNameMap[FLTLoggingConstants.log_FILES_KEY] else {
+      log.error("No filenames selected. Ignoring.")
+      return
+    }
+
+    if fileNames.isEmpty {
+      return
+    }
+
+    let urls = LoggingHandlers.archiver.getLogURLs().filter {
+      fileNames.contains($0.lastPathComponent)
+    }
+
+    // Present the sharing UI for the log files the user selected.
+    let activityController = UIActivityViewController(
+      activityItems: urls, applicationActivities: nil)
+    flutterViewController.present(activityController, animated: true)
+  }
+
+  private func fetchLogFileFromConnectedCars() {
+    loggingManager.fetchLogFileFromConnectedCars()
+  }
+
   private func scanForCarsToAssociate(methodCall: FlutterMethodCall) {
     discoveredCars = [:]
 
     let namePrefix = methodCall.arguments as? String ?? ""
-    connectionManager.scanForCarsToAssociate(namePrefix: namePrefix)
+    guard let url = outOfBandAssociationURL else {
+      connectionManager.scanForCarsToAssociate(namePrefix: namePrefix)
+      return
+    }
+    associateCar(using: url, namePrefix: namePrefix)
   }
 
   /// Attempts to open the settings page.
@@ -268,6 +413,20 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     if let settingsUrl = URL(string: UIApplication.openSettingsURLString) {
       UIApplication.shared.open(settingsUrl)
     }
+  }
+
+  private func invokeHandleURIRequest(methodCall: FlutterMethodCall, result: FlutterResult) {
+    guard let argument = methodCall.arguments as? String else {
+      log.error("Argument to set URI is not a String. Ignoring.")
+      return
+    }
+
+    guard let url = URL(string: argument) else {
+      log.error("Call to set URI but argument could not be parsed as URL. Ignoring.")
+      return
+    }
+
+    result(URLLaunchRequestHandler.handle(url, using: self))
   }
 
   private func invokeAssociateCar(methodCall: FlutterMethodCall) {
@@ -304,12 +463,13 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     result(connectionManager.associatedCars.map { $0.toDictionary() })
   }
 
-  private func invokeClearAssociation(methodCall: FlutterMethodCall, result: FlutterResult)  {
+  private func invokeClearAssociation(methodCall: FlutterMethodCall, result: FlutterResult) {
     guard let carId = methodCall.arguments as? String else {
       log.error("clearAssociation method invoked with invalid carId. Ignoring.")
       return
     }
     clearConfig(forCarId: carId)
+    outOfBandAssociationURL = nil
     connectionManager.clearAssociation(for: Car(id: carId, name: nil))
     result(nil)
   }
@@ -346,8 +506,8 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
   private func invokeRenameCar(methodCall: FlutterMethodCall, result: FlutterResult) {
     guard let carMap = methodCall.arguments as? [String: String],
-      let carId = carMap[ConnectedDeviceConstants.carIdKey],
-      let name = carMap[ConnectedDeviceConstants.carNameKey]
+      let carId = carMap[FLTConnectedDeviceConstants.car_ID_KEY],
+      let name = carMap[FLTConnectedDeviceConstants.car_NAME_KEY]
     else {
       log.error("renameCar method invoked with invalid id or name. Ignoring.")
       return
@@ -366,21 +526,77 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     result(trustAgentManager.isEnrolled(with: car))
   }
 
-  private func invokeIsBluetoothPermissionGranted(result: FlutterResult) {
-    if #available(iOS 13.0, *) {
-      result(CBCentralManager().authorization == .allowedAlways)
-    } else {
-      // Bluetooth permissions are not required before iOS 13.
-      result(true)
+  private func invokeIsNewOobDataAvailable(result: @escaping FlutterResult) {
+    log("Requesting if new out of band association token available.")
+    guard let url = outOfBandAssociationURL else {
+      log("No OOB data available.")
+      result(false)
+      return
+    }
+    result(validateUrl(url))
+  }
+
+  /// Determines if the `url` is valid to start a new association scan.
+  private func validateUrl(_ url: URL) -> Bool {
+    do {
+      let outOfBandDataSource = try OutOfBandAssociationDataSource(url)
+      return !connectionManager.matchesOngoingScanDataSource(
+        outOfBandSource: outOfBandDataSource)
+    } catch {
+      log.error("Failed to extract association token from URL: \(error.localizedDescription)")
+      return false
     }
   }
 
-  private func invokeIsConnected(methodCall: FlutterMethodCall, result: FlutterResult) {
-    guard let car = methodCall.argumentsToCar() else {
-      log.error("isConnected method invoked with invalid car. Ignoring.")
+  private func invokeIsBluetoothEnabled(result: @escaping FlutterResult) {
+    connectionManager.requestRadioStateAction {
+      result($0.isPoweredOn)
+    }
+  }
+
+  private func invokeIsSetupProfile(methodCall: FlutterMethodCall, result: FlutterResult) {
+    guard let carId = methodCall.arguments as? String else {
+      log.error("isSetupProfile called with invalid car ID. Ignoring.")
+      result(false)
       return
     }
-    result(isCarConnectedSecurely(car))
+    let isSetupProfile = carsForSetupProfile.contains(carId)
+    log("\(carId) isSetupProfile: \(isSetupProfile)")
+    result(isSetupProfile)
+  }
+
+  private func invokeIsCameraPermissionGranted(result: FlutterResult) {
+    let status = AVCaptureDevice.authorizationStatus(for: AVMediaType.video)
+    result(status == .authorized)
+  }
+
+  private func invokeRequestCameraPermission(result: @escaping FlutterResult) {
+    let status = AVCaptureDevice.authorizationStatus(for: AVMediaType.video)
+    if status == .notDetermined {
+      Task {
+        self.log.debug("Camera permission is notDetermined; requesting.")
+        let granted = await AVCaptureDevice.requestAccess(for: AVMediaType.video)
+        self.log.debug("Camera permission granted: \(granted)")
+        result(granted)
+      }
+    }
+  }
+
+  private func invokeIsNotificationPermissionGranted(result: @escaping FlutterResult) async {
+    let settings = await UNUserNotificationCenter.current().notificationSettings()
+    result(settings.authorizationStatus == .authorized)
+  }
+
+  private func invokeRequestNotificationPermission() {
+    requestNotificationPermission()
+  }
+
+  private func invokeIsBluetoothPermissionGranted(result: FlutterResult) {
+    if #available(iOS 14, *) {
+      result(CBCentralManager.authorization == .allowedAlways)
+    } else {
+      result(CBCentralManager().authorization == .allowedAlways)
+    }
   }
 
   private func invokeStopEnrollment(methodCall: FlutterMethodCall) {
@@ -402,7 +618,7 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
   private func invokeSetDeviceUnlockRequired(methodCall: FlutterMethodCall) {
     guard let car = methodCall.argumentsToCar(),
       let arguments = methodCall.arguments as? [String: String],
-      let isRequired = arguments[TrustedDeviceConstants.isDeviceUnlockRequiredKey]
+      let isRequired = arguments[FLTTrustedDeviceConstants.is_DEVICE_UNLOCK_REQUIRED_KEY]
     else {
       log.error("setDeviceUnlockRequired method invoked with invalid arguments. Ignoring.")
       return
@@ -423,7 +639,7 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
   private func invokeSetShowUnlockNotification(methodCall: FlutterMethodCall) {
     guard let car = methodCall.argumentsToCar(),
       let arguments = methodCall.arguments as? [String: String],
-      let shouldShow = arguments[TrustedDeviceConstants.shouldShowUnlockNotificationKey]
+      let shouldShow = arguments[FLTTrustedDeviceConstants.should_SHOW_UNLOCK_NOTIFICATION_KEY]
     else {
       log.error("setShowUnlockNotification method invoked with invalid arguments. Ignoring.")
       return
@@ -552,18 +768,20 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
   }
 
   private func pushUnenrollmentNotification(for car: Car) {
-     let defaultCarName = NSString.localizedUserNotificationString(
-       forKey: "defaultCarName", arguments: nil)
-     let notificationTitle = NSString.localizedUserNotificationString(
-       forKey: "unenrollmentNotificationTitle", arguments: nil)
-     let notificationBody = NSString.localizedUserNotificationString(
-       forKey: "unenrollmentNotificationBody", arguments: [car.name ?? defaultCarName])
-     showNotification(
-       title: notificationTitle, body: notificationBody,
-       identifier: TrustedDeviceMethodChannel.unenrollmentNotificationIdentifier)
-   }
+    let defaultCarName = NSString.localizedUserNotificationString(
+      forKey: "defaultCarName", arguments: nil)
+    let notificationTitle = NSString.localizedUserNotificationString(
+      forKey: "unenrollmentNotificationTitle", arguments: nil)
+    let notificationBody = NSString.localizedUserNotificationString(
+      forKey: "unenrollmentNotificationBody", arguments: [car.name ?? defaultCarName])
+    showNotification(
+      title: notificationTitle, body: notificationBody,
+      identifier: TrustedDeviceMethodChannel.unenrollmentNotificationIdentifier)
+  }
 
-  private func showNotification(title: String = "", body: String, identifier: String) {
+  private func showNotification(
+    title: String = "", body: String, identifier: String, userInfo: [AnyHashable: Any]? = nil
+  ) {
     Task {
       let settings = await UNUserNotificationCenter.current().notificationSettings()
       if settings.authorizationStatus != .authorized {
@@ -573,6 +791,11 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
       let content = UNMutableNotificationContent()
       content.title = title
       content.body = body
+      if let userInfo {
+        for (key, value) in userInfo {
+          content.userInfo[key] = value
+        }
+      }
 
       let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
       let request = UNNotificationRequest(
@@ -595,10 +818,10 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     let name = advertisedName ?? car.name ?? ""
 
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onCarDiscovered,
+      FLTConnectedDeviceConstants.on_CAR_DISCOVERED,
       arguments: [
-        ConnectedDeviceConstants.carNameKey: name,
-        ConnectedDeviceConstants.carIdKey: car.identifier.uuidString,
+        FLTConnectedDeviceConstants.car_NAME_KEY: name,
+        FLTConnectedDeviceConstants.car_ID_KEY: car.identifier.uuidString,
       ],
       methodChannel: connectedDeviceMethodChannel
     )
@@ -612,15 +835,14 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
 
     let name = peripheral.name ?? ""
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onCarConnectionStatusChange,
+      FLTConnectedDeviceConstants.on_CAR_CONNECTION_STATUS_CHANGE,
       arguments: [
-        ConnectedDeviceConstants.carNameKey: name,
-        ConnectedDeviceConstants.carIdKey: peripheral.identifier.uuidString,
-        ConnectedDeviceConstants.carConnectionStatusKey:
+        FLTConnectedDeviceConstants.car_NAME_KEY: name,
+        FLTConnectedDeviceConstants.car_ID_KEY: peripheral.identifier.uuidString,
+        FLTConnectedDeviceConstants.car_CONNECTION_STATUS_KEY:
           String(CarConnectionStatus.connected.rawValue),
       ],
-      methodChannel: connectedDeviceMethodChannel
-    )
+      methodChannel: connectedDeviceMethodChannel)
   }
 
   public override func connectionManager(
@@ -628,26 +850,46 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     requiresDisplayOf pairingCode: String
   ) {
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onPairingCodeAvailable,
+      FLTConnectedDeviceConstants.on_PAIRING_CODE_AVAILABLE,
       arguments: [
-        ConnectedDeviceConstants.pairingCodeKey: pairingCode
+        FLTConnectedDeviceConstants.pairing_CODE_KEY: pairingCode
       ],
-      methodChannel: connectedDeviceMethodChannel
-    )
+      methodChannel: connectedDeviceMethodChannel)
   }
 
   public override func connectionManager(
     _ connectionManager: AnyConnectionManager,
     didCompleteAssociationWithCar car: Car
   ) {
+    // When association completes, outOfBandAssociationURL (if used) will be cleared.
+    // We need to track whether this association session was started as part of SUW so
+    // the app knows which UI page to display next, i.e. isSetupProfile.
+    if let outOfBandAssociationURL {
+      var isSetupProfile = false
+
+      let urlComponents = URLComponents(
+        url: outOfBandAssociationURL, resolvingAgainstBaseURL: false)
+      let queryValue = urlComponents?.queryItems?.filter(
+        { $0.name == URLLaunchRequestHandler.isStartedForSetupProfileQueryKey }
+      ).first?.value
+      if let queryValue {
+        isSetupProfile = Bool(queryValue) ?? false
+      }
+
+      if isSetupProfile {
+        carsForSetupProfile.insert(car.id)
+        log("Associated car \(car.id) isSetupProfile.")
+      }
+    }
+
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onAssociationCompleted,
+      FLTConnectedDeviceConstants.on_ASSOCIATION_COMPLETED,
       arguments: [
-        ConnectedDeviceConstants.carNameKey: car.name ?? "",
-        ConnectedDeviceConstants.carIdKey: car.id,
+        FLTConnectedDeviceConstants.car_NAME_KEY: car.name ?? "",
+        FLTConnectedDeviceConstants.car_ID_KEY: car.id,
       ],
-      methodChannel: connectedDeviceMethodChannel
-    )
+      methodChannel: connectedDeviceMethodChannel)
+    outOfBandAssociationURL = nil
   }
 
   public override func connectionManager(
@@ -655,7 +897,21 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     didEncounterError error: Error
   ) {
     invokeFlutterMethod(
-      ConnectedDeviceConstants.onAssociationError, methodChannel: connectedDeviceMethodChannel)
+      FLTConnectedDeviceConstants.on_ASSOCIATION_ERROR,
+      arguments: [
+        FLTConnectedDeviceConstants.association_ERROR_CODE_KEY: error.toAssociationErrorCode()
+      ],
+      methodChannel: connectedDeviceMethodChannel
+    )
+  }
+
+  // MARK: - LoggingManagerDelegate
+
+  public override func loggingManager(_ loggingManager: LoggingManager, didStoreLogsFor car: Car) {
+    invokeFlutterMethod(
+      FLTLoggingConstants.on_LOG_FILES_UPDATED,
+      methodChannel: connectedDeviceMethodChannel
+    )
   }
 
   // MARK: - TrustAgentManagerDelegate
@@ -664,28 +920,14 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     _ trustAgentManager: TrustAgentManager, didCompleteEnrolling car: Car, initiatedFromCar: Bool
   ) {
     invokeFlutterMethod(
-      TrustedDeviceConstants.onTrustAgentEnrollmentCompleted,
+      FLTTrustedDeviceConstants.on_TRUST_AGENT_ENROLLMENT_COMPLETED,
       arguments: car.toDictionary(),
       methodChannel: trustedDeviceMethodChannel
     )
+
     if initiatedFromCar {
       showNotificationPermissionDialogIfNeeded()
       pushEnrollmentCompletedNotification(for: car)
-    }
-  }
-
-  public override func trustAgentManager(
-    _ trustAgentManager: TrustAgentManager, didUnenroll car: Car, initiatedFromCar: Bool
-  ) {
-    invokeFlutterMethod(
-      TrustedDeviceConstants.onTrustAgentUnenrolled,
-      arguments: car.toDictionary(),
-      methodChannel: trustedDeviceMethodChannel
-    )
-
-    if initiatedFromCar {
-      showNotificationPermissionDialogIfNeeded()
-      pushUnenrollmentNotification(for: car)
     }
   }
 
@@ -697,13 +939,28 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     handleEnrollingError(error, for: car)
   }
 
+  public override func trustAgentManager(
+    _ trustAgentManager: TrustAgentManager, didUnenroll car: Car, initiatedFromCar: Bool
+  ) {
+    invokeFlutterMethod(
+      FLTTrustedDeviceConstants.on_TRUST_AGENT_UNENROLLED,
+      arguments: car.toDictionary(),
+      methodChannel: trustedDeviceMethodChannel
+    )
+
+    if initiatedFromCar {
+      showNotificationPermissionDialogIfNeeded()
+      pushUnenrollmentNotification(for: car)
+    }
+  }
+
   private func handleEnrollingError(_ error: TrustAgentManagerError, for car: Car) {
     let convertedError = String(error.toEnrollmentError().rawValue)
     var arguments = car.toDictionary()
-    arguments[TrustedDeviceConstants.trustAgentEnrollmentErrorKey] = convertedError
+    arguments[FLTTrustedDeviceConstants.trust_AGENT_ENROLLMENT_ERROR_KEY] = convertedError
 
     invokeFlutterMethod(
-      TrustedDeviceConstants.onTrustAgentEnrollmentError,
+      FLTTrustedDeviceConstants.on_TRUST_AGENT_ENROLLMENT_ERROR,
       arguments: arguments,
       methodChannel: trustedDeviceMethodChannel
     )
@@ -713,10 +970,10 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     _ trustAgentManager: TrustAgentManager, didStartUnlocking car: Car
   ) {
     invokeFlutterMethod(
-      TrustedDeviceConstants.onUnlockStatusChanged,
+      FLTTrustedDeviceConstants.on_UNLOCK_STATUS_CHANGED,
       arguments: [
-        ConnectedDeviceConstants.carIdKey: car.id,
-        TrustedDeviceConstants.unlockStatusKey: String(UnlockStatus.inProgress.rawValue),
+        FLTConnectedDeviceConstants.car_ID_KEY: car.id,
+        FLTTrustedDeviceConstants.unlock_STATUS_KEY: String(UnlockStatus.inProgress.rawValue),
       ],
       methodChannel: trustedDeviceMethodChannel
     )
@@ -726,13 +983,14 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     _ trustAgentManager: TrustAgentManager, didSuccessfullyUnlock car: Car
   ) {
     invokeFlutterMethod(
-      TrustedDeviceConstants.onUnlockStatusChanged,
+      FLTTrustedDeviceConstants.on_UNLOCK_STATUS_CHANGED,
       arguments: [
-        ConnectedDeviceConstants.carIdKey: car.id,
-        TrustedDeviceConstants.unlockStatusKey: String(UnlockStatus.success.rawValue),
+        FLTConnectedDeviceConstants.car_ID_KEY: car.id,
+        FLTTrustedDeviceConstants.unlock_STATUS_KEY: String(UnlockStatus.success.rawValue),
       ],
       methodChannel: trustedDeviceMethodChannel
     )
+
     if shouldShowUnlockNotification(for: car) {
       pushUnlockNotification(for: car)
     }
@@ -744,14 +1002,15 @@ public class TrustedDeviceMethodChannel: TrustedDeviceModel {
     error: TrustAgentManagerError
   ) {
     invokeFlutterMethod(
-      TrustedDeviceConstants.onUnlockStatusChanged,
+      FLTTrustedDeviceConstants.on_UNLOCK_STATUS_CHANGED,
       arguments: [
-        ConnectedDeviceConstants.carIdKey: car.id,
-        TrustedDeviceConstants.unlockStatusKey: String(UnlockStatus.error.rawValue),
+        FLTConnectedDeviceConstants.car_ID_KEY: car.id,
+        FLTTrustedDeviceConstants.unlock_STATUS_KEY: String(UnlockStatus.error.rawValue),
       ],
       methodChannel: trustedDeviceMethodChannel
     )
   }
+
 }
 
 // MARK: - Extension helpers
@@ -769,8 +1028,8 @@ extension Car {
   /// - Returns: A dictionary representation of the `Car`.
   fileprivate func toDictionary() -> [String: String] {
     return [
-      ConnectedDeviceConstants.carIdKey: id,
-      ConnectedDeviceConstants.carNameKey: name ?? "",
+      FLTConnectedDeviceConstants.car_ID_KEY: id,
+      FLTConnectedDeviceConstants.car_NAME_KEY: name ?? "",
     ]
   }
 }
@@ -781,8 +1040,8 @@ extension FlutterMethodCall {
   /// - Returns: A `Car` object from the arguments of `nil` if a conversion is not possible.
   fileprivate func argumentsToCar() -> Car? {
     guard let carMap = arguments as? [String: String],
-      let carId = carMap[ConnectedDeviceConstants.carIdKey],
-      let name = carMap[ConnectedDeviceConstants.carNameKey]
+      let carId = carMap[FLTConnectedDeviceConstants.car_ID_KEY],
+      let name = carMap[FLTConnectedDeviceConstants.car_NAME_KEY]
     else {
       return nil
     }
@@ -802,5 +1061,37 @@ extension TrustAgentManagerError {
       // There's currently no need for the app to know the exact details of any other errors.
       return .unknown
     }
+  }
+}
+
+/// This enum exists as a level of indirection for an `AssociationError` so that it can be
+/// abstracted away and passed up to the Flutter layer.
+///
+/// Not all `AssociationError`s are represented here; just the ones that Flutter cares about.
+private enum AssociationErrorCode: String {
+  case unknown = "0"
+  case peerRemovedOnCar = "1"
+}
+
+extension AssociationError {
+  /// Converts this `AssociationError` to its equivalent `AssociationErrorCode` string
+  /// representation.
+  fileprivate func toAssociationErrorCode() -> String {
+    switch self {
+    case .peerRemovedPairingInfo:
+      return AssociationErrorCode.peerRemovedOnCar.rawValue
+    default:
+      return AssociationErrorCode.unknown.rawValue
+    }
+  }
+}
+
+extension Error {
+  /// Converts this `Error` to its equivalent `AssociationErrorCode` string representation.
+  fileprivate func toAssociationErrorCode() -> String {
+    guard let associationError = self as? AssociationError else {
+      return AssociationErrorCode.unknown.rawValue
+    }
+    return associationError.toAssociationErrorCode()
   }
 }
