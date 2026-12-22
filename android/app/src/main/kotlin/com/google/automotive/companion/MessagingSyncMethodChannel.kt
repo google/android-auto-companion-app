@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,53 +23,48 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.graphics.Bitmap
 import android.os.IBinder
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import com.google.android.libraries.car.communication.messagingsync.MessagingSyncManager
-import com.google.android.libraries.car.connectionservice.FeatureManagerServiceBinder
+import com.google.automotive.companion.FeatureManagerServiceHelper.createServiceIntent
 import com.google.automotive.companion.MessagingSyncConstants.DISABLE_MESSAGING_SYNC_FEATURE
 import com.google.automotive.companion.MessagingSyncConstants.ENABLE_MESSAGING_SYNC_FEATURE
 import com.google.automotive.companion.MessagingSyncConstants.IS_MESSAGING_SYNC_FEATURE_ENABLED
 import com.google.automotive.companion.MessagingSyncConstants.ON_FAILURE_TO_ENABLE_MESSAGING_SYNC_ROUTE
 import com.google.automotive.companion.MessagingSyncConstants.ON_MESSAGING_SYNC_ENABLED_ROUTE
+import com.google.android.libraries.car.communication.messagingsync.MessagingSyncManager
+import com.google.android.libraries.car.connectionservice.FeatureManagerServiceBinder
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- *  Messaging Sync Method Channel to bridge Flutter app to native Android code
- */
+/** Messaging Sync Method Channel to bridge Flutter app to native Android code */
 class MessagingSyncMethodChannel(
   private val context: Context,
   lifecycle: Lifecycle,
-  dartExecutor: DartExecutor
+  dartExecutor: DartExecutor,
 ) : MethodChannel.MethodCallHandler, DefaultLifecycleObserver {
   private val methodChannel = MethodChannel(dartExecutor, MessagingSyncConstants.CHANNEL)
   private var messagingSyncManager: MessagingSyncManager? = null
 
-  private val serviceConnection = object : ServiceConnection {
-    override fun onServiceConnected(name: ComponentName, service: IBinder) {
-      val binder = service as FeatureManagerServiceBinder
-      val connectedDeviceService = binder.getService()
-      messagingSyncManager = connectedDeviceService.getFeatureManager(MessagingSyncManager::class.java)
-      messagingSyncManager = connectedDeviceService.getFeatureManager(MessagingSyncManager::class.java)
-    }
+  private val serviceConnection =
+    object : ServiceConnection {
+      override fun onServiceConnected(name: ComponentName, service: IBinder) {
+        val binder = service as FeatureManagerServiceBinder
+        messagingSyncManager = binder.getService().getFeatureManager<MessagingSyncManager>()
+      }
 
-    override fun onServiceDisconnected(name: ComponentName?) {
-      messagingSyncManager = null
+      override fun onServiceDisconnected(name: ComponentName?) {
+        messagingSyncManager = null
+      }
     }
-  }
 
   init {
     lifecycle.addObserver(this)
     methodChannel.setMethodCallHandler(this)
-    context.bindService(
-      ConnectedDeviceService.createIntent(context),
-      serviceConnection,
-      Context.BIND_AUTO_CREATE
-    )
+    context.bindService(createServiceIntent(context), serviceConnection, Context.BIND_AUTO_CREATE)
   }
 
   override fun onDestroy(owner: LifecycleOwner) {
@@ -110,9 +105,10 @@ class MessagingSyncMethodChannel(
 
   private fun moveToForeground() {
     if (isForeground()) return
-    val intent = Intent(context, MainActivity::class.java).apply {
-      flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-    }
+    val intent =
+      Intent(context, PhoneSyncActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+      }
     context.startActivity(intent)
   }
 
@@ -120,6 +116,11 @@ class MessagingSyncMethodChannel(
     val appProcessInfo = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(appProcessInfo)
     return appProcessInfo.importance == IMPORTANCE_FOREGROUND ||
-           appProcessInfo.importance == IMPORTANCE_VISIBLE
+      appProcessInfo.importance == IMPORTANCE_VISIBLE
+  }
+
+  companion object {
+    private const val ICON_QUALITY = 100
+    private val COMPRESS_FORMAT = Bitmap.CompressFormat.PNG
   }
 }

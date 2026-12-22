@@ -1,40 +1,91 @@
 # Android Auto Companion Reference App
 
-A demo application that showcases the functionality of the Android Auto
-Companion Libraries. These libraries are available for both iOS and
-Android under the following repositories:
+A demo application showcasing the functionality of the Android Auto Companion
+Libraries on Android and iOS:
 
-- [Android](https://github.com/google/android-auto-companion-android)
-- [iOS](https://github.com/google/android-auto-companion-ios)
+- [Android (`google/android-auto-companion-android`)](https://github.com/google/android-auto-companion-android)
+- [iOS (`google/android-auto-companion-ios`)](https://github.com/google/android-auto-companion-ios)
 
-## Getting Started
+## Prerequisites & Toolchain Configuration
 
-This application is built using Flutter. Refer to the
-[official documentation](https://flutter.dev/docs) for how to set up your
-environment for building Flutter.
+- **Flutter SDK**: Flutter 3.24+ (Dart `>=3.0.0 <4.0.0`)
+- **JDK (for Android builds)**: **JDK 17 or JDK 21** is required by Gradle 8.14
+  and Android Gradle Plugin (AGP) 8.11.1.
+  - If your system default `java` is newer than JDK 21 (for example, JDK 25),
+    configure Flutter to use JDK 17 or JDK 21 before building:
+    ```bash
+    flutter config --jdk-dir=/usr/lib/jvm/java-21-openjdk-amd64
+    ```
+- **Android Build Configuration**:
+  - Uses Flutter's declarative Gradle plugin loader
+    (`dev.flutter.flutter-plugin-loader` and
+    `dev.flutter.flutter-gradle-plugin`) in `android/settings.gradle` and
+    `android/app/build.gradle`.
+  - Configured with **Gradle 8.14**, **AGP 8.11.1**, **Kotlin 2.2.20**, and
+    **`compileSdkVersion 36`** (required by `mobile_scanner`).
+  - Uses Flutter v2 Android embedding plugins (`device_info_plus: ^11.1.0`,
+    `package_info_plus: ^8.1.0`, `permission_handler: ^11.3.1`, and
+    `mobile_scanner: ^6.0.2`).
 
-## Building iOS
+## Running Unit & Widget Tests
 
-The project can be opened via `ios/Runner.xcworkspace`. Ensure that you have a
-proper development team selected in XCode for the project.
+From the repository root:
 
-Navigate into the `ios` directory and run the following to initialize the
-Flutter environment:
-
+```bash
+flutter pub get
+dart run build_runner build
+flutter test
 ```
-flutter build ios
-```
-
-After this, the project should be buildable and deployable via XCode.
 
 ## Building Android
 
-To set up the initial environment, navigate into the `android` directory and
-run the following:
+`android/app/build.gradle` pulls the Android Auto Companion SDK
+(`com.google.android.car.connectionservice:connectionservice:4.0.0`) directly
+from Google Maven (`dl.google.com`).
 
-```
-flutter build apk
+To build the APK from the repository root:
+
+```bash
+flutter pub get
+
+# Build debug APK (outputs build/app/outputs/flutter-apk/app-debug.apk):
+flutter build apk --debug
+
+# Build release APK (outputs build/app/outputs/flutter-apk/app-release.apk):
+flutter build apk --release
 ```
 
-After this, the project should be buildable and deployable via
-[Android Studio](https://developer.android.com/studio).
+*(Optional)* If you are testing local changes to
+`android-auto-companion-android` before they are published to Google Maven, you
+can replace the Maven dependency in `android/app/build.gradle` with a path to
+your locally built AAR:
+
+```groovy
+implementation files('path/to/connectionservice.aar')
+```
+
+## Building iOS (macOS)
+
+1. Initialize the `android-auto-companion-ios` submodule (which provides the
+   `AndroidAutoConnectedDeviceManager` pod referenced by `ios/Podfile`):
+   ```bash
+   git submodule update --init --recursive
+   ```
+
+2. Fetch Flutter packages and install CocoaPods dependencies:
+   ```bash
+   flutter pub get
+   cd ios && pod install && cd ..
+   ```
+
+3. Build the iOS app:
+   ```bash
+   # Build for iOS Simulator (no code signing required):
+   flutter build ios --simulator
+
+   # Build for physical iOS device without code signing:
+   flutter build ios --release --no-codesign
+   ```
+
+4. To sign and deploy to a physical iOS device, open `ios/Runner.xcworkspace` in
+   Xcode and select your development team.

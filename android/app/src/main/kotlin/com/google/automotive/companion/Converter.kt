@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -31,21 +31,15 @@ private const val DEFAULT_CAR_NAME = "Default car name"
 internal fun convertCarInfoToMap(deviceId: String, name: String?) =
   mapOf(
     ConnectedDeviceConstants.CAR_ID_KEY to deviceId,
-    ConnectedDeviceConstants.CAR_NAME_KEY to name
+    ConnectedDeviceConstants.CAR_NAME_KEY to name,
   )
 
-/** Creates method channel arguments as a map of device ID and name of [Car] */
-internal fun Car.toMap() =
-  mapOf(
-    ConnectedDeviceConstants.CAR_ID_KEY to deviceId.toString(),
-    ConnectedDeviceConstants.CAR_NAME_KEY to (name ?: DEFAULT_CAR_NAME)
-  )
 
 /** Creates method channel arguments as a map of device ID and name of [AssociatedCar] */
 internal fun AssociatedCar.toMap() =
   mapOf(
     ConnectedDeviceConstants.CAR_ID_KEY to deviceId.toString(),
-    ConnectedDeviceConstants.CAR_NAME_KEY to (name ?: DEFAULT_CAR_NAME)
+    ConnectedDeviceConstants.CAR_NAME_KEY to (name ?: DEFAULT_CAR_NAME),
   )
 
 /** Casts [arguments] as a map. Throws exception if any value is not of specified type. */
@@ -62,8 +56,20 @@ private inline fun <reified K, reified V> castArgumentsAsMap(arguments: Any): Ma
 }
 
 /** Retrieves an argument by [key]. */
-private fun MethodCall.getValueByKey(key: String): String {
+internal fun MethodCall.getValueByKey(key: String): String {
   val arguments = castArgumentsAsMap<String, String>(arguments)
+  return arguments.getValue(key)
+}
+
+/** Retrieves a list argument by [key]. */
+internal fun MethodCall.getListValueByKey(key: String): List<String> {
+  val arguments = castArgumentsAsMap<String, List<String>>(arguments)
+  return arguments.getValue(key)
+}
+
+/** Retrieves any type of argument by [key]. */
+internal fun MethodCall.getAnyValueByKey(key: String): Any {
+  val arguments = castArgumentsAsMap<String, Any>(arguments)
   return arguments.getValue(key)
 }
 
@@ -77,6 +83,10 @@ internal val MethodCall.argumentDeviceId: UUID
 /** Retrieves argument - device name. */
 internal val MethodCall.argumentName: String
   get() = getValueByKey(ConnectedDeviceConstants.CAR_NAME_KEY)
+
+/** Retrieves argument - names of log files. */
+internal val MethodCall.argumentLogFileNames: List<String>
+  get() = getListValueByKey(LoggingConstants.LOG_FILES_KEY)
 
 /** Retrieves argument - whether trusted device requires the phone to be unlocked. */
 internal val MethodCall.argumentIsDeviceUnlockRequired: Boolean

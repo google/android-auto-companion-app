@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/logging_manager.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 /// Generic wrapper to track whether an item in the list is selected.
 class ListItem<T> {
@@ -25,14 +27,16 @@ class ListItem<T> {
 /// `TextItemsList`.
 class TextItemsProvider {
   List<dynamic> items = []; // Label wrappers tracking selection.
+
   TextItemsProvider(List<String> labels) {
-    for (var label in labels) {
+    for (final label in labels) {
       items.add(ListItem<String>(label));
     }
   }
+
   List getSelectedLabels() {
-    var names = [];
-    for (var item in items) {
+    final names = [];
+    for (final item in items) {
       if (item.isSelected) {
         names.add(item.value);
       }
@@ -41,26 +45,55 @@ class TextItemsProvider {
   }
 }
 
-/// Widget displaying a list of selectable text items.
-class TextItemsList extends StatefulWidget {
-  final items;
-  TextItemsList(this.items);
+/// Widget displaying a list of selectable log file items.
+class FileItemList extends StatefulWidget {
+  final List items;
+  FileItemList(this.items);
+
   @override
-  State<StatefulWidget> createState() => _TextItemsState(items);
+  State<StatefulWidget> createState() => FileItemsState();
 }
 
-/// State managing the list of selected items and their display.
-class _TextItemsState extends State {
-  final items;
-  _TextItemsState(this.items);
+/// State managing the list of selected file names and their display.
+class FileItemsState extends State<FileItemList>
+    implements OnLogFilesUpdatedListener {
+  late LoggingManager _loggingManager;
+
+  @override
+  void initState() {
+    super.initState();
+    _loggingManager = Provider.of<LoggingManager>(context, listen: false);
+    _loggingManager.registerOnLogFilesUpdatedListener(this);
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+    _loggingManager.unregisterOnLogFilesUpdatedListener(this);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-        itemCount: items.length, itemBuilder: getListViewRow);
+      itemCount: widget.items.length,
+      itemBuilder: getListViewRow,
+    );
+  }
+
+  @override
+  void onLogFilesUpdated() async {
+    final fileNames = await _loggingManager.fetchLogFileNames();
+    setState(() {
+      widget.items.clear();
+      for (final name in fileNames) {
+        widget.items.add(ListItem(name));
+      }
+    });
   }
 
   Widget getListViewRow(BuildContext context, int index) {
-    final item = items[index];
+    final item = widget.items[index];
+
     return Container(
       child: ListTile(
         leading: Checkbox(
@@ -71,10 +104,7 @@ class _TextItemsState extends State {
             });
           },
         ),
-        title: Text(
-          item.value,
-          style: Theme.of(context).textTheme.subtitle1,
-        ),
+        title: Text(item.value, style: Theme.of(context).textTheme.titleMedium),
       ),
     );
   }

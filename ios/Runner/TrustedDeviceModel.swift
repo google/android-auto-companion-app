@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,44 +12,55 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import AndroidAutoConnectedDeviceManager
-import AndroidAutoLogger
-import CoreBluetooth
+public import AndroidAutoConnectedDeviceManager
+public import AndroidAutoLogger
+public import CoreBluetooth
 
 /// Common model for the trusted device state. Subclass this for each platform.
-@available(iOS 10.0, watchOS 6.0, *)
 @MainActor
 open class TrustedDeviceModel:
   NSObject,
   ConnectionManagerAssociationDelegate,
-  TrustAgentManagerDelegate,
-  ObservableObject
+  LoggingManagerDelegate,
+  TrustAgentManagerDelegate
 {
   public typealias ConnectionManager = CoreBluetoothConnectionManager
 
-  public let connectionManager: CoreBluetoothConnectionManager
+  public let connectionManager: ConnectionManager
   public let trustAgentManager: TrustAgentManager
+  public let loggingManager: LoggingManager
+  public let periodicPingManager: PeriodicPingManager
 
-  #if os(watchOS)
-    @Published public var discoveredCars: [String: CBPeripheral] = [:]
-  #else
-    public var discoveredCars: [String: CBPeripheral] = [:]
-  #endif
+  public var discoveredCars: [String: CBPeripheral] = [:]
 
   private var stateObservationHandle: ObservationHandle?
   private var connectObservationHandle: ObservationHandle?
+  private var connectErrorObservationHandle: ObservationHandle?
   private var disconnectObservationHandle: ObservationHandle?
   private var secureChannelObservationHandle: ObservationHandle?
 
-  private(set) lazy var log: Logger = Logger(for: type(of: self))
+  public let log: Logger
 
-  override public init() {
-    connectionManager = CoreBluetoothConnectionManager()
+  public static func makeConnectionManager() -> ConnectionManager {
+    return CoreBluetoothConnectionManager()
+  }
+
+  public convenience init(_ dummy: Void = ()) {
+    self.init(connectionManager: Self.makeConnectionManager())
+  }
+
+  public init(connectionManager: ConnectionManager) {
+    log = Logger(for: type(of: self))
+
+    self.connectionManager = connectionManager
     trustAgentManager = TrustAgentManager(connectedCarManager: connectionManager)
+    loggingManager = LoggingManager(connectedCarManager: connectionManager)
+    periodicPingManager = PeriodicPingManager(connectedCarManager: connectionManager)
 
     super.init()
 
     connectionManager.associationDelegate = self
+    loggingManager.delegate = self
     trustAgentManager.delegate = self
 
     stateObservationHandle = connectionManager.observeStateChange { [weak self] _, state in
@@ -63,6 +74,10 @@ open class TrustedDeviceModel:
       self?.onConnection(car: car)
     }
 
+    connectErrorObservationHandle = connectionManager.observeConnectionError {
+      [weak self] _, car, error in self?.onConnectionError(car: car, error: error)
+    }
+
     disconnectObservationHandle = connectionManager.observeDisconnection { [weak self] _, car in
       self?.onDisconnection(car: car)
     }
@@ -74,9 +89,16 @@ open class TrustedDeviceModel:
   }
 
   deinit {
+    let stateObservationHandle = self.stateObservationHandle
+    let connectObservationHandle = self.connectObservationHandle
+    let connectErrorObservationHandle = self.connectErrorObservationHandle
+    let disconnectObservationHandle = self.disconnectObservationHandle
+    let secureChannelObservationHandle = self.secureChannelObservationHandle
+
     Task { @MainActor in
       stateObservationHandle?.cancel()
       connectObservationHandle?.cancel()
+      connectErrorObservationHandle?.cancel()
       disconnectObservationHandle?.cancel()
       secureChannelObservationHandle?.cancel()
     }
@@ -101,7 +123,7 @@ open class TrustedDeviceModel:
 
     guard let carToAssociate = discoveredCars[car.id] else {
       log.error(
-        "Call to associate a car with UUID \(car.id), but no cars with that UUID found. Ignoring")
+        "Call to associate a car with UUID \(car.id), but no cars with that UUID found. Ignoring.")
       return
     }
 
@@ -114,13 +136,42 @@ open class TrustedDeviceModel:
     }
   }
 
+  public func associateCar(using url: URL, namePrefix: String) {
+    log("Request to associate car from URL: \(url)")
+
+    connectionManager.requestRadioStateAction { [weak self] state in
+      guard let self = self else { return }
+
+      guard state.isPoweredOn else {
+        self.log.error("Request to associate car, but radio is not powered on.")
+        return
+      }
+
+      do {
+        let outOfBandDataSource = try OutOfBandAssociationDataSource(url)
+        self.connectionManager.scanForCarsToAssociate(
+          namePrefix: namePrefix, outOfBandSource: outOfBandDataSource)
+      } catch {
+        self.log.error(
+          "Failed to extract association token from URL: \(error.localizedDescription)")
+      }
+    }
+  }
+
   // MARK: - observation handling
+  open func onAssociationRequestReceived(request: URL) {
+    // subclasses should override
+  }
 
   open func onStateChange(state: any RadioState) {
     // subclasses should override
   }
 
   open func onConnection(car: Car) {
+    // subclasses should override
+  }
+
+  open func onConnectionError(car: Car, error: Error) {
     // subclasses should override
   }
 
@@ -177,6 +228,11 @@ open class TrustedDeviceModel:
   ) {
   }
 
+  // MARK: - LoggingManagerDelegate
+
+  open func loggingManager(_ loggingManager: LoggingManager, didStoreLogsFor car: Car) {
+  }
+
   // MARK: - TrustAgentManagerDelegate
 
   open func trustAgentManager(
@@ -189,11 +245,11 @@ open class TrustedDeviceModel:
     didEncounterEnrollingErrorFor car: Car,
     error: TrustAgentManagerError
   ) {
-    // TODO(b/128844460): Handle error states.
   }
 
   open func trustAgentManager(
-    _ trustAgentManager: TrustAgentManager, didUnenroll car: Car, initiatedFromCar: Bool) {
+    _ trustAgentManager: TrustAgentManager, didUnenroll car: Car, initiatedFromCar: Bool
+  ) {
   }
 
   open func trustAgentManager(_ trustAgentManager: TrustAgentManager, didStartUnlocking car: Car) {
@@ -214,7 +270,6 @@ open class TrustedDeviceModel:
 
 // MARK: - Extension helpers
 
-
 /// Bluetooth value states that the flutter application understands.
 private enum BluetoothState: String {
   case error = "0"
@@ -222,9 +277,8 @@ private enum BluetoothState: String {
   case off = "2"
 }
 
-@available(iOS 10.0, watchOS 6.0, *)
 extension RadioState {
-  /// Converts this `CBManagerState` to a bluetooth state that the flutter app understands.
+  /// Converts this `RadioState` to a bluetooth state that the flutter app understands.
   public func toBluetoothState() -> String {
     if isPoweredOn {
       return BluetoothState.on.rawValue

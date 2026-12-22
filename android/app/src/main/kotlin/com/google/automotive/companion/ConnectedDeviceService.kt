@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,20 +19,14 @@ package com.google.automotive.companion
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
-import com.google.android.libraries.car.calendarsync.feature.CalendarSyncManagerV2
-import com.google.android.libraries.car.communication.messagingsync.MessagingSyncManager
 import com.google.android.libraries.car.connectionservice.ConnectedDeviceBaseService
 import com.google.android.libraries.car.trustagent.FeatureManager
-import com.google.android.libraries.car.trusteddevice.TrustedDeviceManager
 
 /** A service that creates all features offered by Companion Device. */
 class ConnectedDeviceService : ConnectedDeviceBaseService() {
 
   override fun createFeatureManagers(): List<FeatureManager> =
-    listOf(
-      TrustedDeviceManager(context = this),
-      CalendarSyncManagerV2(context = this),
-      MessagingSyncManager(context = this),
+    (FeatureProvider.createFeatures(context = this, lifecycleOwner = this)
     )
 
   override fun onBind(intent: Intent): ServiceBinder {
@@ -45,6 +39,8 @@ class ConnectedDeviceService : ConnectedDeviceBaseService() {
   }
 
   companion object {
+    private const val TAG = "ConnectedDeviceService"
+
     /** Creates an intent of [ConnectedDeviceService]. */
     @JvmStatic
     fun createIntent(context: Context) = Intent(context, ConnectedDeviceService::class.java)

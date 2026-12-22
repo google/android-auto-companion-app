@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import AndroidAutoCalendarSync
-import AndroidAutoConnectedDeviceManager
-import AndroidAutoLogger
-import EventKit
-import Flutter
-import Foundation
-import UIKit
+internal import AndroidAutoCalendarSync
+public import AndroidAutoConnectedDeviceManager
+private import AndroidAutoLogger
+@preconcurrency internal import EventKit
+@preconcurrency public import Flutter
+internal import Foundation
+internal import UIKit
 
 /// Platform implementation of the Calendar Sync companion feature to be used in Flutter app.
 @MainActor public class CalendarSyncMethodChannel {
@@ -42,7 +42,7 @@ import UIKit
     let account: String
   }
 
-  /// For now, we'll sync events within three days from now.
+  // For now, we'll sync events within three days from now.
   private let daysToSync = 3
 
   private let methodChannel: FlutterMethodChannel
@@ -55,7 +55,7 @@ import UIKit
     connectionManager: ConnectionManager<T>
   ) {
     methodChannel = FlutterMethodChannel(
-      name: CalendarSyncConstants.channel,
+      name: FLTCalendarSyncConstants.channel,
       binaryMessenger: controller.binaryMessenger)
 
     self.eventStore = EKEventStore()
@@ -81,25 +81,28 @@ import UIKit
   }
 
   nonisolated private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let flutterFunction = SendableFlutterFunction(call: call, result: result)
+
     Task { @MainActor [weak self] in
       guard let self else { return }
 
+      let (call, result) = (flutterFunction.call, flutterFunction.result)
       switch call.method {
-      case CalendarSyncConstants.hasPermissions:
-        result(self.eventStore.hasPermissions)
-      case CalendarSyncConstants.requestPermissions:
+      case FLTCalendarSyncConstants.method_HAS_PERMISSIONS:
+        result(self.eventStore.isAuthorized)
+      case FLTCalendarSyncConstants.method_REQUEST_PERMISSIONS:
         await self.requestPermissions(result: result)
-      case CalendarSyncConstants.retrieveCalendars:
+      case FLTCalendarSyncConstants.method_RETRIEVE_CALENDARS:
         self.retrieveCalendars(result: result)
-      case CalendarSyncConstants.disableCar:
+      case FLTCalendarSyncConstants.method_DISABLE_CAR:
         self.disableCar(call: call, result: result)
-      case CalendarSyncConstants.enableCar:
+      case FLTCalendarSyncConstants.method_ENABLE_CAR:
         self.enableCar(call: call, result: result)
-      case CalendarSyncConstants.isCarEnabled:
+      case FLTCalendarSyncConstants.method_IS_CAR_ENABLED:
         self.isCarEnabled(call: call, result: result)
-      case CalendarSyncConstants.fetchCalendarIdsToSync:
+      case FLTCalendarSyncConstants.method_FETCH_CALENDAR_IDS_TO_SYNC:
         self.fetchCalendarIdsToSync(call: call, result: result)
-      case CalendarSyncConstants.storeCalendarIdsToSync:
+      case FLTCalendarSyncConstants.method_STORE_CALENDAR_IDS_TO_SYNC:
         self.storeCalendarIdsToSync(call: call, result: result)
       default:
         result(FlutterMethodNotImplemented)
@@ -108,25 +111,37 @@ import UIKit
   }
 
   private func requestPermissions(result: @escaping FlutterResult) async {
+    let eventStore = EKEventStore()
+
     if eventStore.isAuthorized {
       result(true)
       return
     }
 
-    do {
-      let isGranted: Bool
-      if #available(iOS 17.0, *) {
-        isGranted = try await eventStore.requestFullAccessToEvents()
-      } else {
-        isGranted = try await eventStore.requestAccess(to: .event)
+    if #available(iOS 17.0, *) {
+      do {
+        let isGranted = try await eventStore.requestFullAccessToEvents()
+        result(isGranted)
+      } catch {
+        Self.log.error(
+          """
+          Error requesting full access to calendar events: \(error.localizedDescription)
+          """
+        )
+        result(false)
       }
-      result(isGranted)
-    } catch {
-      Self.log.error(
-        """
-        Error requesting full access to calendar events: \(error.localizedDescription)
-        """
-      )
+    } else {
+      do {
+        let isGranted = try await eventStore.requestAccess(to: .event)
+        result(isGranted)
+      } catch {
+        Self.log.error(
+          """
+          Error requesting full access to calendar events: \(error.localizedDescription)
+          """
+        )
+        result(false)
+      }
     }
   }
 
@@ -150,11 +165,13 @@ import UIKit
       result(flutterError(code: .missingArguments, message: "Missing car identifier argument"))
       return
     }
+
     do {
       settings[carID].isEnabled = false
       try unsynchronize(withCar: carID)
       result(nil)
     } catch {
+      Self.log.error("Error unsynchronizing calendars: \(error.localizedDescription)")
       result(flutterError(code: .error, message: error.localizedDescription))
     }
   }
@@ -194,12 +211,12 @@ import UIKit
       result(flutterError(code: .missingArguments, message: "Missing arguments"))
       return
     }
-    guard let carID = arguments[CalendarSyncConstants.carId] as? String else {
+    guard let carID = arguments[FLTCalendarSyncConstants.argument_CAR_ID] as? String else {
       result(flutterError(code: .missingArguments, message: "Missing car identifier argument"))
       return
     }
     guard
-      let calendarIdentifiers = arguments[CalendarSyncConstants.calendars] as? [String]
+      let calendarIdentifiers = arguments[FLTCalendarSyncConstants.argument_CALENDARS] as? [String]
     else {
       result(
         flutterError(code: .missingArguments, message: "Missing calendar identifiers argument"))
@@ -230,6 +247,7 @@ import UIKit
       try synchronize(calendars: calendarIdentifiersToAdd, withCar: carID)
       result(nil)
     } catch {
+      Self.log.error("Error synchronizing calendars: \(error.localizedDescription)")
       result(flutterError(code: .error, message: error.localizedDescription))
     }
 
@@ -245,8 +263,15 @@ import UIKit
     calendars calendarIdentifiers: Set<String>? = nil,
     withCar carID: String
   ) throws {
+    let calendarIDs = calendarIdentifiers ?? settings[carID].calendarIDs
+
+    guard !calendarIDs.isEmpty else {
+      Self.log.info("No calendars to unsync.")
+      return
+    }
+
     try calendarSyncClient.unsync(
-      calendars: calendarIdentifiers ?? Set(settings[carID].calendarIDs),
+      calendars: calendarIDs,
       withCar: carID
     )
   }
@@ -265,7 +290,7 @@ import UIKit
     // to make sure they still exist.
     Self.log.info("Start calendar synchronizing.")
 
-    let calendarIDs = calendarIdentifiers ?? Set(settings[carID].calendarIDs)
+    let calendarIDs = calendarIdentifiers ?? settings[carID].calendarIDs
 
     guard !calendarIDs.isEmpty else {
       Self.log.debug("No calendars found to synchronize.")

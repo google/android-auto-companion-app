@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,20 +12,47 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/screens/trusted_device_configuration_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_manager.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../string_localizations.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'trusted_device_configuration_page.dart';
-
 /// Page introducing the Trusted Device Feature.
-class TrustedDeviceIntroPage extends StatelessWidget {
+class TrustedDeviceIntroPage extends StatefulWidget {
   final Car associatedCar;
 
-  TrustedDeviceIntroPage({Key key, this.associatedCar}) : super(key: key);
+  TrustedDeviceIntroPage({Key? key, required this.associatedCar})
+    : super(key: key);
+
+  @override
+  TrustedDeviceIntroPageState createState() => TrustedDeviceIntroPageState();
+}
+
+@visibleForTesting
+class TrustedDeviceIntroPageState extends State<TrustedDeviceIntroPage>
+    implements TrustAgentCallback {
+  late TrustedDeviceManager _trustedDeviceManager;
+  final _phoneUnlockImage = SvgPicture.asset('assets/images/phone_unlock.svg');
+
+  @override
+  void initState() {
+    super.initState();
+    _trustedDeviceManager = Provider.of<TrustedDeviceManager>(
+      context,
+      listen: false,
+    )..registerTrustAgentCallback(this);
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+    _trustedDeviceManager.unregisterTrustAgentCallback(this);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,56 +73,79 @@ class TrustedDeviceIntroPage extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
             Padding(
               padding: EdgeInsets.only(
-                right: dimensions.titleHorizontalPadding,
-                left: dimensions.titleHorizontalPadding,
+                left: dimensions.commonPageHorizontalPadding,
+                right: dimensions.commonPageHorizontalPadding,
                 bottom: dimensions.textSpacing,
               ),
               child: Text(
                 strings.trustedDeviceFeatureIntroTitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headline4,
+                textAlign: TextAlign.start,
+                style: Theme.of(context).textTheme.displayMedium,
               ),
             ),
             Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: dimensions.pageHorizontalPadding,
+                horizontal: dimensions.commonPageHorizontalPadding,
               ),
               child: Text(
                 strings.trustedDeviceFeatureIntroContent,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyText1,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
-            Spacer(),
-            SvgPicture.asset('assets/images/phone_unlock.svg'),
-            Spacer(),
-            ButtonTheme(
-              height: dimensions.actionButtonHeight,
-              minWidth: dimensions.actionButtonWidth,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.background,
-                  shape: RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(dimensions.actionButtonRadius)),
+            Expanded(child: _phoneUnlockImage),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: Size(
+                  dimensions.mainButtonWidth,
+                  dimensions.mainButtonHeight,
                 ),
-                onPressed: () {
-                  Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => TrustedDeviceConfigurationPage(
-                              associatedCar: associatedCar)));
-                },
-                child: Text(strings.continueButtonLabel),
+                shape: StadiumBorder(),
               ),
-            )
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => TrustedDeviceConfigurationPage(
+                      associatedCar: widget.associatedCar,
+                    ),
+                  ),
+                );
+              },
+              child: Text(strings.continueButtonLabel),
+            ),
           ],
         ),
       ),
     );
   }
+
+  @override
+  void onEnrollmentCompleted(Car car) {
+    _navigateBackIfCarIdMatches(car.id);
+  }
+
+  @override
+  void onEnrollmentError(Car car, EnrollmentError error) {
+    _navigateBackIfCarIdMatches(car.id);
+  }
+
+  @override
+  void onUnenroll(String carId) {
+    _navigateBackIfCarIdMatches(carId);
+  }
+
+  /// Checks if the given [carId] matches this widget's [associatedCar] and
+  /// navigates back to the previous page if it does.
+  void _navigateBackIfCarIdMatches(String carId) {
+    if (carId == widget.associatedCar.id) {
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  void onUnlockStatusChanged(String carId, UnlockStatus status) {}
 }

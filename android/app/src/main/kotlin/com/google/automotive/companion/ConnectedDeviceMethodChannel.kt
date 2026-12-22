@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,8 +16,10 @@
 
 package com.google.automotive.companion
 
+import android.Manifest.permission.CAMERA
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Activity
-import androidx.lifecycle.DefaultLifecycleObserver
+import android.app.admin.DevicePolicyManager
 import android.bluetooth.BluetoothAdapter
 import android.content.ComponentName
 import android.content.Context
@@ -25,26 +27,34 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.IntentSender
 import android.content.ServiceConnection
+import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.UserManager
 import android.util.Log
+import androidx.core.content.getSystemService
+import androidx.core.net.toUri
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.coroutineScope
 import com.google.android.libraries.car.trustagent.AssociatedCar
-import com.google.android.libraries.car.trustagent.AssociationRequest
 import com.google.android.libraries.car.trustagent.ConnectedDeviceManager
+import com.google.android.libraries.car.trustagent.IntermediaryFeatureManager
+import com.google.android.libraries.car.trustagent.UriElements
+import com.google.android.libraries.car.trustagent.AssociationRequest
 import com.google.android.libraries.car.trustagent.DiscoveryRequest
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
-import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * The flutter method channel used to transfer connection related data between Flutter UI and
@@ -53,17 +63,40 @@ import kotlinx.coroutines.launch
 class ConnectedDeviceMethodChannel(
   private val contextActivity: Activity,
   lifecycle: Lifecycle,
-  dartExecutor: DartExecutor
+  dartExecutor: DartExecutor,
 ) : MethodChannel.MethodCallHandler, DefaultLifecycleObserver {
 
   var callback: Callback? = null
 
+  /**
+   * Indicates whether a new scan need to be started when the app resumes.
+   *
+   * After a call to [scanForCarsToAssociate], this value will be reset to `false` until a new
+   * [uriElements] is available.
+   */
+  private var hasUnscannedUriElements = false
+  private var uriElements: UriElements? = null
+    set(value) {
+      hasUnscannedUriElements = value != null && field != value
+      field = value
+    }
+
+  /**
+   * Cached device IDs that initiated the connection to setup profile.
+   *
+   * The cached values are only kept temporarily, and only for an association, i.e. cleared on
+   * disconnection so a reconnected car is not included.
+   */
+  private val carsForSetupProfile = mutableSetOf<UUID>()
+
   private val coroutineScope = lifecycle.coroutineScope
+
   private val methodChannel = MethodChannel(dartExecutor, ConnectedDeviceConstants.CHANNEL)
   private val uiHandler = Handler(Looper.getMainLooper())
 
   private var connectedDeviceManager: ConnectedDeviceManager? = null
-  private var connectedDeviceManagerContinuation: Continuation<ConnectedDeviceManager>? = null
+  private var connectedDeviceManagerContinuation: CancellableContinuation<ConnectedDeviceManager>? =
+    null
 
   private val serviceConnection =
     object : ServiceConnection {
@@ -77,6 +110,15 @@ class ConnectedDeviceMethodChannel(
         Log.i(TAG, "onServiceConnected: retrieved connectedDeviceManager")
         connectedDeviceManagerContinuation?.resume(manager)
         connectedDeviceManagerContinuation = null
+
+        for (feature in binder.getService().featureManagers) {
+          if (feature is IntermediaryFeatureManager) {
+            Log.i(TAG, "$feature is IntermediaryFeatureManager")
+            feature.setOnCompletedListener {
+              invokeMethodOnMainThread(ConnectedDeviceConstants.ON_SUW_FEATURE_SETUP_COMPLETED)
+            }
+          }
+        }
       }
 
       override fun onServiceDisconnected(name: ComponentName?) {
@@ -91,8 +133,15 @@ class ConnectedDeviceMethodChannel(
       override fun onAssociationStart() {}
 
       override fun onDeviceDiscovered(chooserLauncher: IntentSender) {
-        Log.i(TAG, "onDeviceDiscovered")
-        callback?.onDeviceDiscovered(chooserLauncher)
+        Log.i(TAG, "onDeviceDiscovered: $chooserLauncher.")
+        val activeCallback = callback
+        if (activeCallback == null) {
+          Log.w(TAG, "onDeviceDiscovered: callback is null; resetting current association.")
+          onAssociationDiscoveryFailed()
+          return
+        }
+
+        activeCallback.onDeviceDiscovered(chooserLauncher)
       }
 
       override fun onDiscoveryFailed() {
@@ -104,36 +153,70 @@ class ConnectedDeviceMethodChannel(
         Log.i(TAG, "onAuthStringAvailable: $authString.")
         invokeMethodOnMainThread(
           ConnectedDeviceConstants.ON_PAIRING_CODE_AVAILABLE,
-          mapOf(ConnectedDeviceConstants.PAIRING_CODE_KEY to authString)
+          mapOf(ConnectedDeviceConstants.PAIRING_CODE_KEY to authString),
         )
       }
 
       override fun onAssociated(associatedCar: AssociatedCar) {
         Log.i(TAG, "onAssociated: ${associatedCar.deviceId}.")
+        if (uriElements?.isSetupProfile == true) {
+          Log.i(TAG, "onAssociated: adding car ${associatedCar.deviceId} for setup profile.")
+          carsForSetupProfile.add(associatedCar.deviceId)
+        }
+        uriElements = null
         invokeMethodOnMainThread(
           ConnectedDeviceConstants.ON_ASSOCIATION_COMPLETED,
-          associatedCar.toMap()
+          associatedCar.toMap(),
         )
       }
 
-      override fun onAssociationFailed() {
-        Log.i(TAG, "onAssociationFailed")
-        invokeMethodOnMainThread(ConnectedDeviceConstants.ON_ASSOCIATION_ERROR)
+      override fun onAssociationFailed(error: ConnectedDeviceManager.Callback.Error) {
+        uriElements = null
+        Log.i(TAG, "onAssociationFailed with error $error")
+        val associationError =
+          when (error) {
+            ConnectedDeviceManager.Callback.Error.PEER_REMOVED_PAIRING_INFORMATION ->
+              AssociationError.PEER_REMOVED_PAIRING_INFORMATION
+            else -> AssociationError.UNKNOWN
+          }
+        val errorCode = associationError.value
+        invokeMethodOnMainThread(
+          ConnectedDeviceConstants.ON_ASSOCIATION_ERROR,
+          mapOf(ConnectedDeviceConstants.ASSOCIATION_ERROR_CODE_KEY to errorCode),
+        )
       }
 
       override fun onConnected(associatedCar: AssociatedCar) {
         Log.i(TAG, "onConnected: ${associatedCar.deviceId}.")
         invokeMethodOnMainThread(
           ConnectedDeviceConstants.ON_CAR_CONNECTION_STATUS_CHANGE,
-          CarConnectionStatus.CONNECTED.toMapWithCarId(associatedCar.deviceId)
+          CarConnectionStatus.CONNECTED.toMapWithCarId(associatedCar.deviceId),
         )
       }
 
       override fun onDisconnected(associatedCar: AssociatedCar) {
         Log.i(TAG, "onDisconnected: ${associatedCar.deviceId}.")
+        carsForSetupProfile.remove(associatedCar.deviceId)
         invokeMethodOnMainThread(
           ConnectedDeviceConstants.ON_CAR_CONNECTION_STATUS_CHANGE,
-          CarConnectionStatus.DISCONNECTED.toMapWithCarId(associatedCar.deviceId)
+          CarConnectionStatus.DISCONNECTED.toMapWithCarId(associatedCar.deviceId),
+        )
+      }
+
+      override fun onReconnectionFailed(
+        associatedCar: AssociatedCar,
+        error: ConnectedDeviceManager.Callback.Error,
+      ) {
+        Log.i(TAG, "onReconnectionFailed: ${associatedCar.deviceId} with error $error")
+        val connectionStatus =
+          when (error) {
+            ConnectedDeviceManager.Callback.Error.PEER_REMOVED_PAIRING_INFORMATION ->
+              CarConnectionStatus.PEER_REMOVED_PAIRING_INFO
+            else -> CarConnectionStatus.DISCONNECTED
+          }
+        invokeMethodOnMainThread(
+          ConnectedDeviceConstants.ON_CAR_CONNECTION_STATUS_CHANGE,
+          connectionStatus.toMapWithCarId(associatedCar.deviceId),
         )
       }
     }
@@ -145,7 +228,7 @@ class ConnectedDeviceMethodChannel(
       val bluetoothStateString = bluetoothState.ordinal.toString()
       invokeMethodOnMainThread(
         ConnectedDeviceConstants.ON_STATE_CHANGED,
-        hashMapOf(ConnectedDeviceConstants.CONNECTION_MANAGER_STATE_KEY to bluetoothStateString)
+        hashMapOf(ConnectedDeviceConstants.CONNECTION_MANAGER_STATE_KEY to bluetoothStateString),
       )
     }
 
@@ -160,12 +243,14 @@ class ConnectedDeviceMethodChannel(
     contextActivity.bindService(
       ConnectedDeviceService.createIntent(contextActivity),
       serviceConnection,
-      Context.BIND_AUTO_CREATE
+      Context.BIND_AUTO_CREATE,
     )
 
     contextActivity.registerReceiver(
       bluetoothStateChangeReceiver,
-      IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+      IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+      BluetoothAdapter.ACTION_STATE_CHANGED,
+      /* scheduler= */ null,
     )
   }
 
@@ -173,6 +258,35 @@ class ConnectedDeviceMethodChannel(
     contextActivity.unbindService(serviceConnection)
     contextActivity.unregisterReceiver(bluetoothStateChangeReceiver)
     connectedDeviceManager?.unregisterCallback(connectionDeviceManagerCallback)
+  }
+
+  /**
+   * Sets [uriElements] with the content of [uri].
+   *
+   * Always sets [uriElements]. If [uri] could not be decoded, [uriElements] is set to `null`.
+   *
+   * Returns `true` if the URI has been handled; `false` otherwise.
+   */
+  fun decodeAsUriElements(uri: Uri): Boolean {
+    if (uriElements != null) {
+      Log.w(TAG, "$uriElements is already set; continue to set a new value.")
+    }
+
+    val path = uri.lastPathSegment
+    Log.i(TAG, "Action of URI is indicated by $path")
+
+    uriElements =
+      when (path?.lowercase()) {
+        "associate" -> {
+          UriElements.decodeFrom(uri)
+        }
+        else -> {
+          Log.w(TAG, "$uri does not use a valid path: $path. Setting UriElements to null.")
+          null
+        }
+      }
+    Log.i(TAG, "Setting UriElements as $uriElements.")
+    return uriElements != null
   }
 
   /**
@@ -186,25 +300,36 @@ class ConnectedDeviceMethodChannel(
    */
   private suspend fun getConnectedDeviceManager(): ConnectedDeviceManager {
     return connectedDeviceManager
-      ?: suspendCoroutine<ConnectedDeviceManager> { connectedDeviceManagerContinuation = it }
+      ?: suspendCancellableCoroutine<ConnectedDeviceManager> {
+        connectedDeviceManagerContinuation = it
+      }
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
     Log.i(TAG, "onMethodCall: ${call.method}")
     when (call.method) {
-      ConnectedDeviceConstants.IS_BLUETOOTH_ENABLED -> isBluetoothEnabled(result)
-      ConnectedDeviceConstants.IS_CAR_CONNECTED -> isCarConnected(call, result)
-      ConnectedDeviceConstants.IS_BLUETOOTH_PERMISSION_GRANTED ->
-        isBluetoothPermissionGranted(result)
-      ConnectedDeviceConstants.SCAN_FOR_CARS_TO_ASSOCIATE -> scanForCarsToAssociate(call)
+      ConnectedDeviceConstants.CLEAR_ASSOCIATION -> clearAssociation(call, result)
+      ConnectedDeviceConstants.CLEAR_CURRENT_ASSOCIATION -> clearCurrentAssociation()
+      ConnectedDeviceConstants.DECODE_URI -> decodeUri(call, result)
       ConnectedDeviceConstants.GET_ASSOCIATED_CARS -> retrieveAssociatedCars(result)
       ConnectedDeviceConstants.GET_CONNECTED_CARS -> retrieveConnectedCars(result)
-      ConnectedDeviceConstants.CLEAR_CURRENT_ASSOCIATION -> clearCurrentAssociation()
-      ConnectedDeviceConstants.CLEAR_ASSOCIATION -> clearAssociation(call, result)
-      ConnectedDeviceConstants.RENAME_CAR -> renameCar(call, result)
+      ConnectedDeviceConstants.IS_BLUETOOTH_ENABLED -> isBluetoothEnabled(result)
+      ConnectedDeviceConstants.IS_BLUETOOTH_PERMISSION_GRANTED ->
+        isBluetoothPermissionGranted(result)
+      ConnectedDeviceConstants.IS_NEW_OOB_DATA_AVAILABLE -> isNewOobDataAvailable(result)
+      ConnectedDeviceConstants.IS_NOTIFICATION_PERMISSION_GRANTED ->
+        isNotificationPermissionGranted(result)
+      ConnectedDeviceConstants.IS_QR_CODE_SUPPORTED -> result.success(true)
+      ConnectedDeviceConstants.IS_SETUP_PROFILE -> isSetupProfile(call, result)
+      ConnectedDeviceConstants.IS_CAMERA_PERMISSION_GRANTED -> isCameraPermissionGranted(result)
+      ConnectedDeviceConstants.IS_MANAGED_PROFILE -> isManagedProfile(result)
       ConnectedDeviceConstants.OPEN_APPLICATION_DETAILS_SETTINGS ->
         openApplicationDetailsSettings(contextActivity)
       ConnectedDeviceConstants.OPEN_BLUETOOTH_SETTINGS -> openBluetoothSettings(contextActivity)
+      ConnectedDeviceConstants.RENAME_CAR -> renameCar(call, result)
+      ConnectedDeviceConstants.REQUEST_CAMERA_PERMISSION -> requestCameraPermission(result)
+      ConnectedDeviceConstants.REQUEST_NOTIFICATION_PERMISSION -> requestNotificationPermission()
+      ConnectedDeviceConstants.SCAN_FOR_CARS_TO_ASSOCIATE -> scanForCarsToAssociate(call)
       else -> result.notImplemented()
     }
   }
@@ -218,26 +343,93 @@ class ConnectedDeviceMethodChannel(
   }
 
   private fun isBluetoothPermissionGranted(result: MethodChannel.Result) {
-    result.success(PermissionController.isPermissionsGranted(contextActivity))
+    result.success(contextActivity.isBluetoothLePermissionsGranted)
+  }
+
+  private fun isCameraPermissionGranted(result: MethodChannel.Result) {
+    result.success(contextActivity.isCameraPermissionGranted)
+  }
+
+  private fun isNotificationPermissionGranted(result: MethodChannel.Result) {
+    result.success(contextActivity.isNotificationPermissionGranted)
+  }
+
+  private fun isManagedProfile(result: MethodChannel.Result) {
+    Log.d(TAG, "Checking if the app is running in a managed profile.")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val userManager = contextActivity.getSystemService<UserManager>()
+      val isManagedProfile = userManager?.isManagedProfile() == true
+
+      Log.d(TAG, "UserManager.isManagedProfile: $isManagedProfile")
+      result.success(isManagedProfile)
+    } else {
+      val devicePolicyManager = contextActivity.getSystemService<DevicePolicyManager>()
+      val activeAdmins = devicePolicyManager?.activeAdmins
+      val isProfileOwner =
+        activeAdmins?.any { devicePolicyManager.isProfileOwnerApp(it.packageName) } == true
+
+      Log.d(TAG, "DevicePolicyManager: is any active admin a profile owner: $isProfileOwner")
+      result.success(isProfileOwner)
+    }
+  }
+
+  private fun requestCameraPermission(result: MethodChannel.Result) {
+    val permissionController =
+      checkNotNull(contextActivity as? PermissionController) {
+        "Context activity must implement PermissionController."
+      }
+
+    permissionController.requestPermissions(listOf(CAMERA)) { permissionStatus ->
+      Log.i(TAG, "Request of camera permission is $permissionStatus")
+      result.success(permissionStatus[CAMERA] ?: false)
+    }
+  }
+
+  private fun requestNotificationPermission() {
+    // Starting in Android 13/T, notification is a runtime permission.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      return
+    }
+
+    val permissionController =
+      checkNotNull(contextActivity as? PermissionController) {
+        "Context activity must implement PermissionController."
+      }
+    permissionController.requestPermissions(listOf(POST_NOTIFICATIONS)) { permissionStatus ->
+      Log.i(TAG, "Request of notification permission is $permissionStatus")
+    }
   }
 
   private fun isBluetoothEnabled(result: MethodChannel.Result) {
     coroutineScope.launch { result.success(getConnectedDeviceManager().isBluetoothEnabled) }
   }
 
-  private fun isCarConnected(call: MethodCall, result: MethodChannel.Result) {
-    coroutineScope.launch {
-      val deviceId = call.argumentDeviceId
-      result.success(getConnectedDeviceManager().connectedCars.any { it.deviceId == deviceId })
-    }
+  /** Passes whether new out of band association data is available to [result]. */
+  private fun isNewOobDataAvailable(result: MethodChannel.Result) {
+    result.success(hasUnscannedUriElements)
+  }
+
+  private fun isSetupProfile(call: MethodCall, result: MethodChannel.Result) {
+    val deviceId = UUID.fromString(call.arguments as String)
+    result.success(carsForSetupProfile.contains(deviceId))
+  }
+
+  private fun decodeUri(call: MethodCall, result: MethodChannel.Result) {
+    val uri = (call.arguments as String).toUri()
+    result.success(decodeAsUriElements(uri))
   }
 
   private fun scanForCarsToAssociate(call: MethodCall) {
     coroutineScope.launch {
-      val request = with(DiscoveryRequest.Builder(contextActivity)) {
-        namePrefix = call.arguments as String
-        build()
-      }
+      val request =
+        DiscoveryRequest.Builder(contextActivity).apply {
+          namePrefix = call.arguments as String
+          uriElements?.deviceIdentifier?.let {
+            deviceIdentifier = it
+            // Reset the value because the uri element has already taken effect.
+            hasUnscannedUriElements = false
+          }
+        }.build()
       getConnectedDeviceManager().startDiscovery(request)
     }
   }
@@ -245,7 +437,7 @@ class ConnectedDeviceMethodChannel(
   private fun retrieveAssociatedCars(result: MethodChannel.Result) {
     coroutineScope.launch {
       val associatedCars =
-        getConnectedDeviceManager().let { it.retrieveAssociatedCars().get().map { it.toMap() } }
+        getConnectedDeviceManager().retrieveAssociatedCars().get().map { it.toMap() }
 
       result.success(associatedCars)
     }
@@ -258,11 +450,15 @@ class ConnectedDeviceMethodChannel(
   }
 
   private fun clearCurrentAssociation() {
-    coroutineScope.launch { getConnectedDeviceManager().clearCurrentAssociation() }
+    coroutineScope.launch {
+      uriElements = null
+      getConnectedDeviceManager().clearCurrentAssociation()
+    }
   }
 
   private fun clearAssociation(call: MethodCall, result: MethodChannel.Result) {
     coroutineScope.launch {
+      uriElements = null
       val deviceId = UUID.fromString(call.arguments as String)
 
       getConnectedDeviceManager().disassociate(deviceId).await()
@@ -284,28 +480,43 @@ class ConnectedDeviceMethodChannel(
   }
 
   /** Associates the device contained by `Intent` passed to `onActivityResult`. */
-  fun associateDevice(data: Intent) {
-    val request = AssociationRequest.Builder(data).build()
+  fun associateDevice(intent: Intent) {
+    val request = AssociationRequest.Builder(intent).apply { oobData = uriElements?.oobData }.build()
     connectedDeviceManager?.associate(request)
     // Make the callback here instead of in the CDM callback so that the app will navigate
     // to the next page directly after the user has selected a device in CDM dialog.
     invokeMethodOnMainThread(ConnectedDeviceConstants.ON_ASSOCIATION_STARTED)
   }
 
-  /** Informs the UI that the discovery dialog is cancelled by the user. */
-  fun onAssociationDiscoveryCancelled() {
-    invokeMethodOnMainThread(ConnectedDeviceConstants.ON_ASSOCIATION_DISCOVERY_CANCELLED)
+  /**
+   * Cleans up any incomplete discovery/association state and informs the UI that the discovery
+   * dialog was not successful.
+   *
+   * See CompanionDeviceManager.RESULT_* for non-success codes.
+   */
+  fun onAssociationDiscoveryFailed() {
+    clearCurrentAssociation()
+    invokeMethodOnMainThread(ConnectedDeviceConstants.ON_ASSOCIATION_DISCOVERY_FAILED)
   }
+
+  // The error code is mapped to the enum defined by the flutter side.
+  private enum class AssociationError(val value: String) {
+    UNKNOWN("0"),
+    PEER_REMOVED_PAIRING_INFORMATION("1"),
+  }
+
 
   companion object {
     private const val TAG = "ConnectedDeviceMethodChannel"
+
+    private const val ASSOCIATION_URI_PATH = "/associate"
 
     /** Creates an intent of [ConnectedDeviceService] that posts a notification when connected. */
     private fun createConnectedDeviceServiceIntent(context: Context) =
       ConnectedDeviceService.createStartingIntent(
         context,
         createForegroundServiceNotification(context),
-        context.foregroundServiceNotificationId
+        context.foregroundServiceNotificationId,
       )
   }
 }

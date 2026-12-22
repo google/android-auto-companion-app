@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,12 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
-
-import '../common_app_bar.dart';
-import '../string_localizations.dart';
-import '../values/dimensions.dart' as dimensions;
 
 /// A generic landing page for any errors that occur during trust agent
 /// enrollment.
@@ -42,7 +40,7 @@ class TrustAgentErrorPage extends StatelessWidget {
             child: Text(
               strings.enrollingErrorTitle,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headline4,
+              style: Theme.of(context).textTheme.displaySmall,
             ),
           ),
           Padding(
@@ -52,7 +50,7 @@ class TrustAgentErrorPage extends StatelessWidget {
             child: Text(
               strings.enrollingErrorDescription,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyText1,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
           ),
         ],

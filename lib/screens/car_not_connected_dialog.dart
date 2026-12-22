@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
-
-import '../string_localizations.dart';
 
 /// An [AlertDialog] that conveys to the user that an action cannot be taken
 /// because the phone is not currently connected to the car.
@@ -35,8 +35,29 @@ class CarNotConnectedDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = StringLocalizations.of(context);
     return AlertDialog(
-      title: Text(strings.carNotConnectedWarningTitle),
-      content: Text(strings.carNotConnectedWarningContent),
+      icon: Icon(Icons.bluetooth),
+      iconColor: Theme.of(context).primaryColor,
+      title: Text(
+        strings.carNotConnectedWarningTitle,
+        textAlign: TextAlign.center,
+      ),
+      titlePadding: EdgeInsets.only(
+        left: dimensions.dialogHorizontalPadding,
+        right: dimensions.dialogHorizontalPadding,
+        bottom: dimensions.textSpacing,
+      ),
+      titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+      content: Text(
+        strings.carNotConnectedWarningContent,
+        textAlign: TextAlign.left,
+      ),
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: dimensions.dialogHorizontalPadding,
+      ),
+      contentTextStyle: Theme.of(context).textTheme.bodyMedium,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(dimensions.borderRadius),
+      ),
       actions: [
         TextButton(
           style: TextButton.styleFrom(

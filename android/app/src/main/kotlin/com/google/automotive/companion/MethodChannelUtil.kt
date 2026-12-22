@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,9 +23,9 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.getSystemService
+import androidx.core.net.toUri
 
 /**
  * Retrieves the notification ID from resources.
@@ -33,7 +33,7 @@ import androidx.core.content.getSystemService
  * The value is specified by `R.integer.service_foreground_notification_id`.
  */
 val Context.foregroundServiceNotificationId: Int
-  get() = resources.getInteger(R.integer.service_foreground_notification_id)
+  get() = getResources().getInteger(R.integer.service_foreground_notification_id)
 
 /**
  * Creates a service foreground notification.
@@ -41,8 +41,8 @@ val Context.foregroundServiceNotificationId: Int
  * Creates a notification channel specified by `R.string.service_foreground_notification_channel_id`
  * and `R.string.service_foreground_notification_channel_name`. The title and text of notification
  * is specified by `R.string.service_foreground_notification_title` and
- * `R.string.service_foreground_notification_text`. The notification opens the component specfied by
- * `R.string.service_foreground_notification_intent`.
+ * `R.string.service_foreground_notification_text`. The notification opens the component specified
+ * by `R.string.service_foreground_notification_intent`.
  */
 fun createForegroundServiceNotification(context: Context): Notification {
   val notificationManager = context.getSystemService<NotificationManager>()!!
@@ -51,7 +51,7 @@ fun createForegroundServiceNotification(context: Context): Notification {
     NotificationChannel(
       notificationChannelId,
       context.getString(R.string.service_foreground_notification_channel_name),
-      NotificationManager.IMPORTANCE_LOW
+      NotificationManager.IMPORTANCE_LOW,
     )
   notificationManager.createNotificationChannel(notificationChannel)
 
@@ -61,7 +61,7 @@ fun createForegroundServiceNotification(context: Context): Notification {
       context,
       /* requestCode= */ 0,
       createNotificationIntent(context),
-      PendingIntent.FLAG_IMMUTABLE
+      PendingIntent.FLAG_IMMUTABLE,
     )
 
   return Notification.Builder(context, notificationChannelId)
@@ -95,7 +95,7 @@ fun openApplicationDetailsSettings(context: Context) {
   val intent =
     Intent().apply {
       action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-      data = Uri.parse("package:$packageName")
+      data = "package:$packageName".toUri()
       flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
   context.startActivity(intent)

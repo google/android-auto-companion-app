@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,30 +14,32 @@
 
 import 'dart:async';
 
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/screens/car_not_connected_dialog.dart';
+import 'package:android_auto_companion/screens/feature_reminder_snackbar.dart';
+import 'package:android_auto_companion/screens/open_settings_alert_dialog.dart';
+import 'package:android_auto_companion/screens/trust_agent_error_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_manager.dart';
+import 'package:android_auto_companion/trusted_device_storage.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
-
-import '../car.dart';
-import '../common_app_bar.dart';
-import '../string_localizations.dart';
-import '../trusted_device_manager.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'car_not_connected_dialog.dart';
-import 'open_settings_alert_dialog.dart';
-import 'trust_agent_error_page.dart';
+import 'package:flutter_svg/svg.dart';
 
 /// How long to wait for a response from the car before prompting the user with
 /// a button to retry association.
-const _waitingForResponseTimeout = Duration(seconds: 8);
+@visibleForTesting
+const waitingForResponseTimeout = Duration(seconds: 8);
 const _loadingTextVerticalPadding = 10.0;
 
 /// Page that handles the explicit enrollment into the trust agent feature.
 class TrustAgentEnrollmentPage extends StatefulWidget {
   final Car associatedCar;
 
-  TrustAgentEnrollmentPage({Key key, @required this.associatedCar})
-      : super(key: key);
+  TrustAgentEnrollmentPage({Key? key, required this.associatedCar})
+    : super(key: key);
 
   @override
   State createState() => TrustAgentEnrollmentState();
@@ -45,11 +47,12 @@ class TrustAgentEnrollmentPage extends StatefulWidget {
 
 class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
     implements TrustAgentCallback {
-  TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceManager _trustedDeviceManager;
+  late TrustedDeviceStorage _trustedDeviceStorage;
 
   /// A timer that starts after an enrolment has started and determines when a
   /// retry button should be shown.
-  Timer _retryTimer;
+  Timer? _retryTimer;
   bool _showRetryButton = false;
 
   /// `true` if the user has issued a request to retry enrollment.
@@ -58,10 +61,17 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
   @override
   void initState() {
     super.initState();
-    _trustedDeviceManager =
-        Provider.of<TrustedDeviceManager>(context, listen: false);
-    _trustedDeviceManager.registerTrustAgentCallback(this);
-    _trustedDeviceManager.enrollTrustAgent(widget.associatedCar);
+    _trustedDeviceManager = Provider.of<TrustedDeviceManager>(
+      context,
+      listen: false,
+    );
+    _trustedDeviceStorage = Provider.of<TrustedDeviceStorage>(
+      context,
+      listen: false,
+    );
+    _trustedDeviceManager
+      ..registerTrustAgentCallback(this)
+      ..enrollTrustAgent(widget.associatedCar);
     _startRetryTimer();
   }
 
@@ -86,8 +96,9 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
           context,
           onBackPressed: () {
             Navigator.pop(context);
-            _trustedDeviceManager
-                .stopTrustAgentEnrollment(widget.associatedCar);
+            _trustedDeviceManager.stopTrustAgentEnrollment(
+              widget.associatedCar,
+            );
           },
         ),
         body: Container(
@@ -97,38 +108,40 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
             bottom: dimensions.pageBottomPadding,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
               Padding(
                 padding: EdgeInsets.only(
-                  right: dimensions.titleHorizontalPadding,
-                  left: dimensions.titleHorizontalPadding,
+                  left: dimensions.commonPageHorizontalPadding,
+                  right: dimensions.commonPageHorizontalPadding,
                   bottom: dimensions.textSpacing,
                 ),
                 child: Text(
                   _isRetry
                       ? strings.resendEnrollmentTitle
                       : strings.enrollingTitle,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headline4,
+                  textAlign: TextAlign.left,
+                  style: Theme.of(context).textTheme.displaySmall,
                 ),
               ),
               Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: dimensions.pageHorizontalPadding,
+                  horizontal: dimensions.commonPageHorizontalPadding,
                 ),
                 child: Text(
                   _isRetry
                       ? strings.resendEnrollmentBody
                       : strings.enrollingExplanation,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyText1,
+                  textAlign: TextAlign.left,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
-              Spacer(),
-              SvgPicture.asset('assets/images/ill_carScreenNotification.svg'),
-              Spacer(),
+              Expanded(
+                child: SvgPicture.asset(
+                  'assets/images/ill_carScreenNotification.svg',
+                ),
+              ),
               _showRetryButton
                   ? _retryEnrollmentButton
                   : _enrollmentLoadingText,
@@ -144,7 +157,7 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
       padding: EdgeInsets.symmetric(
         horizontal: dimensions.pageHorizontalPadding,
       ),
-      child:  TextButton(
+      child: TextButton(
         style: TextButton.styleFrom(
           foregroundColor: Theme.of(context).primaryColor,
         ),
@@ -158,8 +171,12 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
             _isRetry = true;
           });
         },
-        child:
-            Text(StringLocalizations.of(context).resendEnrollmentButtonLabel),
+        child: Center(
+          child: Text(
+            StringLocalizations.of(context).resendEnrollmentButtonLabel,
+            textAlign: TextAlign.center,
+          ),
+        ),
       ),
     );
   }
@@ -170,18 +187,25 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
         vertical: _loadingTextVerticalPadding,
         horizontal: dimensions.pageHorizontalPadding,
       ),
-      child: Text(
-        StringLocalizations.of(context).enrollingLoadingLabel,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyText2,
+      child: Center(
+        child: Text(
+          StringLocalizations.of(context).enrollingLoadingLabel,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
       ),
     );
   }
 
   @override
   void onEnrollmentCompleted(Car car) {
+    final strings = StringLocalizations.of(context);
+
+    _updateFeatureEnrollmentInfo();
     if (car == widget.associatedCar) {
       Navigator.pop(context);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(FeatureReminderSnackbar(strings.trustedDeviceSnackbar));
     }
   }
 
@@ -212,23 +236,22 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
   /// navigate to the generic error page. This navigation will be pushed on top
   /// of this page when this method is called.
   Future<void> _displayUIForError(
-      BuildContext context, EnrollmentError error) async {
+    BuildContext context,
+    EnrollmentError error,
+  ) async {
     switch (error) {
       case EnrollmentError.carNotConnected:
         await showDialog(
           context: context,
           builder: (_) => CarNotConnectedDialog(),
         );
-        break;
       case EnrollmentError.passcodeNotSet:
-        await OpenSettingsAlert.showPasscodeAlert(
-          context: context,
-          onCancelPressed: () => Navigator.pop(context),
-        );
-        break;
+        await OpenSettingsAlert.showPasscodeAlert(context: context);
       default:
         await Navigator.push(
-            context, MaterialPageRoute(builder: (_) => TrustAgentErrorPage()));
+          context,
+          MaterialPageRoute(builder: (_) => TrustAgentErrorPage()),
+        );
     }
   }
 
@@ -242,10 +265,14 @@ class TrustAgentEnrollmentState extends State<TrustAgentEnrollmentPage>
   void _startRetryTimer() {
     _retryTimer?.cancel();
 
-    _retryTimer = Timer(_waitingForResponseTimeout, () {
+    _retryTimer = Timer(waitingForResponseTimeout, () {
       setState(() {
         _showRetryButton = true;
       });
     });
+  }
+
+  void _updateFeatureEnrollmentInfo() async {
+    await _trustedDeviceStorage.markEnrolled(widget.associatedCar.id);
   }
 }

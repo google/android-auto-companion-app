@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,44 +12,51 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:automotive_companion/widgets/calendar_sync_feature_item.dart';
-import 'package:automotive_companion/widgets/messaging_sync_feature_item.dart';
-import 'package:automotive_companion/widgets/trusted_device_feature_item.dart';
+import 'package:android_auto_companion/application_storage.dart';
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/connection_manager.dart';
+import 'package:android_auto_companion/logging_manager.dart';
+import 'package:android_auto_companion/screens/file_selection_dialog.dart';
+import 'package:android_auto_companion/screens/looking_for_car_page.dart';
+import 'package:android_auto_companion/screens/qr_scanner_page.dart';
+import 'package:android_auto_companion/screens/rename_car_page.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_storage.dart';
+import 'package:android_auto_companion/values/bluetooth_state.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
+import 'package:android_auto_companion/widgets/calendar_sync_feature_item.dart';
+import 'package:android_auto_companion/widgets/messaging_sync_feature_item.dart';
+import 'package:android_auto_companion/widgets/trusted_device_feature_item.dart';
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:package_info/package_info.dart';
+import 'package:android_auto_companion/calendar_sync_service.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
-import '../car.dart';
-import '../connection_manager.dart';
-import '../string_localizations.dart';
-import '../values/bluetooth_state.dart';
-import '../values/dimensions.dart' as dimensions;
-import 'looking_for_car_page.dart';
-import 'rename_car_page.dart';
-import 'welcome_page.dart';
-
-const _statusIconSize = 10.0;
-const _statusIconPadding = 7.0;
+const _statusIconSize = 12.0;
 const _statusTitlePadding = 25.0;
-const _drawerTopPadding = 75.0;
-const _drawerBottomPadding = 25.0;
-const _drawerTitleHorizontalPadding = 30.0;
-const _drawerTitleBottomPadding = 10.0;
-const _drawerHorizontalPadding = 20.0;
-const _versionNumberStartPadding = 40.0;
-const _featureListTopPadding = 66.0;
-const _connectionStatusTopPadding = 10.0;
-const _connectionStatusIndicatorSize = 10.0;
-const _bluetoothIndicatorSize = 16.0;
-const _connectionIndicatorPadding = 10.0;
+const _bottomSheetPadding = 10.0;
+const _bottomModalSheetHeightFactor = 0.88;
+const _borderRadius = 20.0;
+const _spacerTopFlex = 1;
+const _spacerBottomFlex = 4;
+const _bottomSheetIconSize = 30.0;
+const _bottomSheetBoxSize = 50.0;
+const _connectionStatusIconBorder = 65.0;
+const _connectionStatusIconSize = 45.0;
+const _nameLengthLimit = 16;
+const _alwaysStoppedAnimationColor = Colors.white;
+const circularProgressIndicatorColor = Color(0xFF8AB4F8);
+const iconStrokeWidth = 2.0;
+const _dismissibleHorizontalPadding = 25.0;
+const _dismissibleIconSize = 32.0;
 
 /// Page which shows car details including name and connection status, and also
 /// provides entries for feature managers' configuration page.
 class CarDetailsPage extends StatefulWidget {
-  final Car currentCar;
+  final Car? currentCar;
 
-  CarDetailsPage({Key key, @required this.currentCar}) : super(key: key);
+  CarDetailsPage({Key? key, this.currentCar}) : super(key: key);
 
   @override
   State createState() => CarDetailsPageState();
@@ -57,43 +64,118 @@ class CarDetailsPage extends StatefulWidget {
 
 @visibleForTesting
 class CarDetailsPageState extends State<CarDetailsPage>
-    implements ConnectionCallback {
-  ConnectionManager _connectionManager;
+    with WidgetsBindingObserver
+    implements ConnectionCallback, BluetoothStateCallback {
+  late CalendarSyncService _calendarSyncService;
+  late TrustedDeviceStorage _trustedDeviceStorage;
+  late ConnectionManager _connectionManager;
+  late LoggingManager _loggingManager;
+  late ApplicationStorage _applicationStorage;
 
+  Car? _currentCar;
+  var _associatedCars = <Car, CarConnectionStatus>{};
+
+  String? _versionNumber;
+
+  var _isLogSharingSupported = false;
   var _isBluetoothEnabled = false;
-
-  final _detectedCarIds = <String>{};
-  final _connectedCarsIds = <String>{};
-
-  final _associatedCars = <Car>{};
-  Car _currentCar;
-  String _versionNumber;
+  var _hasDisplayedGoogleServicesPromotionalPage = false;
+  var _isQrCodeSupported = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
-    _connectionManager = Provider.of<ConnectionManager>(context, listen: false);
+    _calendarSyncService = Provider.of<CalendarSyncService>(
+      context,
+      listen: false,
+    );
+    _connectionManager = Provider.of<ConnectionManager>(context, listen: false)
+      ..registerConnectionCallback(this)
+      ..registerBluetoothStateCallback(this);
 
-    _connectionManager.registerConnectionCallback(this);
+    _trustedDeviceStorage = Provider.of<TrustedDeviceStorage>(
+      context,
+      listen: false,
+    );
+    _loggingManager = Provider.of<LoggingManager>(context, listen: false);
+    _applicationStorage = Provider.of<ApplicationStorage>(
+      context,
+      listen: false,
+    );
+
     _currentCar = widget.currentCar;
-    _updateCarListAndConnectionStatus();
+    _storeLastSelectedCar();
+
+    _updateCarList();
+
     _updateBluetoothState();
+    _updateLogSharingSupportStatus();
 
     _fetchVersionInformation();
+    _fetchIsQrCodeSupported();
+    _fetchHasDisplayedPromotionalPage();
   }
 
-  void _fetchVersionInformation() async {
+  Future<void> _fetchVersionInformation() async {
     final packageInfo = await PackageInfo.fromPlatform();
     setState(() {
       _versionNumber = packageInfo.version;
     });
   }
 
+  Future<void> _fetchIsQrCodeSupported() async {
+    final isQrCodeSupported = await _connectionManager.isQrCodeSupported;
+    setState(() {
+      _isQrCodeSupported = isQrCodeSupported;
+    });
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
-    _connectionManager.unregisterConnectionCallback(this);
+    _connectionManager
+      ..unregisterConnectionCallback(this)
+      ..unregisterBluetoothStateCallback(this);
+  }
+
+  /// Checks whether the promotional page has been displayed.
+  ///
+  /// This check is performed in the didChangeAppLifecycleState hook because
+  /// tapping the "remote setup item" goes to the landing page.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _requestNotificationPermission();
+    }
+    _fetchHasDisplayedPromotionalPage();
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    final isGranted = await _connectionManager.isNotificationPermissionGranted;
+    if (!isGranted) {
+      _connectionManager.requestNotificationPermission();
+    }
+  }
+
+  Future<void> _fetchHasDisplayedPromotionalPage() async {
+    final hasDisplayedGoogleServicesPromotionalPage = await _applicationStorage
+        .fetchHasDisplayedPromotionalPage();
+    setState(() {
+      _hasDisplayedGoogleServicesPromotionalPage =
+          hasDisplayedGoogleServicesPromotionalPage;
+    });
+  }
+
+  /// Remember the current car as the last car the user viewed.
+  void _storeLastSelectedCar() {
+    final id = _currentCar?.id;
+    if (id == null) {
+      return;
+    }
+    _applicationStorage.setLastSelectedCarId(id);
   }
 
   @override
@@ -105,267 +187,307 @@ class CarDetailsPageState extends State<CarDetailsPage>
 
   @override
   void onCarConnectionStatusChange(String carId, CarConnectionStatus status) {
-    switch (status) {
-      case CarConnectionStatus.detected:
-        _onCarDetected(carId);
-        break;
-      case CarConnectionStatus.connected:
-        _onCarConnected(carId);
-        break;
-      case CarConnectionStatus.disconnected:
-        _onCarDisconnected(carId);
-        break;
+    final car = _associatedCars.keys.firstWhereOrNull((car) => car.id == carId);
+    if (car == null) {
+      return;
     }
-  }
-
-  void _onCarDetected(String carId) {
     setState(() {
-      _detectedCarIds.add(carId);
-      _connectedCarsIds.remove(carId);
-    });
-  }
-
-  void _onCarConnected(String carId) {
-    setState(() {
-      _detectedCarIds.remove(carId);
-      _connectedCarsIds.add(carId);
-    });
-  }
-
-  void _onCarDisconnected(String carId) {
-    setState(() {
-      _detectedCarIds.remove(carId);
-      _connectedCarsIds.remove(carId);
+      _associatedCars[car] = status;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = StringLocalizations.of(context);
+    final currentCar = _currentCar;
 
     return Scaffold(
       appBar: AppBar(
         elevation: 0.0,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         iconTheme: Theme.of(context).iconTheme,
-        actions: [
-          IconButton(
-            icon: ImageIcon(AssetImage('assets/images/icon_settings.png')),
-            onPressed: () {
-              _showBottomSheet(context);
-            },
-            tooltip: strings.settingsIconTooltip,
-          )
-        ],
       ),
-      drawer: Drawer(
-        child: Padding(
-          padding: EdgeInsets.only(
-            top: _drawerTopPadding,
-            bottom: _drawerBottomPadding,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: [
+          Container(
+            padding: EdgeInsets.only(
+              top: dimensions.textSpacing,
+              left: dimensions.commonPageHorizontalPadding,
+              right: dimensions.commonPageHorizontalPadding,
+            ),
+            child: currentCar != null
+                ? _connectionStatus(currentCar)
+                : _noDetectedCars,
           ),
-          child: _drawerContents,
-        ),
-      ),
-      body: Container(
-        alignment: Alignment.topCenter,
-        padding: EdgeInsets.only(
-          top: dimensions.appBarBottomPadding,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Car name and connection status.
-            Padding(
+          // Features.
+          Expanded(
+            child: Container(
+              color: Theme.of(context).colorScheme.surface,
               padding: EdgeInsets.only(
-                right: dimensions.titleHorizontalPadding,
-                left: dimensions.titleHorizontalPadding,
-                bottom: _featureListTopPadding,
+                top: dimensions.largeTextSpacing,
+                left: dimensions.textSpacing,
               ),
-              child: Column(
-                children: [
-                  Text(
-                    _currentCar.name,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headline3,
-                  ),
-                  Padding(
-                    padding: EdgeInsets.only(top: _connectionStatusTopPadding),
-                    child: _connectionStatusLabel,
-                  ),
-                ],
-              ),
+              child: _featureList,
             ),
-
-            Expanded(
-              child: Container(
-                color: Theme.of(context).colorScheme.surface,
-                child: ListView(
-                  children: [
-                    // Security sub feature group.
-                    _subGroupTitle(strings.securityTitle),
-                    TrustedDeviceFeatureItem(currentCar: _currentCar),
-
-                    Divider(color: Theme.of(context).dividerColor),
-
-                    // Data sync sub feature group.
-                    _subGroupTitle(strings.dataSyncTitle),
-                    CalendarSyncFeatureItem(currentCar: _currentCar),
-
-                    // Message sync feature entry, only for Android.
-                    if (Theme.of(context).platform == TargetPlatform.android)
-                      MessagingSyncFeatureItem(currentCar: _currentCar),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget get _drawerContents {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(
-            left: _drawerTitleHorizontalPadding,
-            right: _drawerTitleHorizontalPadding,
-            bottom: _drawerTitleBottomPadding,
-          ),
-          child: Text(
-            StringLocalizations.of(context).carListTitle,
-            style: Theme.of(context).textTheme.headline3,
-          ),
-        ),
-        Divider(color: Theme.of(context).dividerColor),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: _drawerHorizontalPadding),
-            child: ListView(
-              padding: EdgeInsets.all(0.0),
-              children: [
-                if (_associatedCars.isNotEmpty)
-                  Column(
-                    children: [
-                      for (var car in _associatedCars) _createCarListItem(car),
-                    ],
-                  ),
-                _createConnectCarButton,
-              ],
-            ),
-          ),
-        ),
-        if (_versionNumber != null) _versionNumberText,
-      ],
+  Widget _bottomSheetAction(Car currentCar) {
+    return RawMaterialButton(
+      fillColor: Theme.of(context).colorScheme.surface,
+      shape: CircleBorder(),
+      constraints: BoxConstraints(
+        maxWidth: _bottomSheetBoxSize,
+        maxHeight: _bottomSheetBoxSize,
+      ),
+      padding: EdgeInsets.all(_bottomSheetPadding),
+      onPressed: () {
+        _carListBottomSheet();
+      },
+      onLongPress: () {
+        _devPanelBottomSheet();
+      },
+      child: Icon(Icons.menu_outlined, size: _bottomSheetIconSize),
     );
   }
 
   /// A widget that displays the current version of the application.
-  Widget get _versionNumberText {
+  Widget _versionNumberText(String versionNumber) {
     final strings = StringLocalizations.of(context);
 
     return Padding(
-      padding: EdgeInsets.only(
-        top: dimensions.textSpacing,
-        left: _versionNumberStartPadding,
-        right: _drawerHorizontalPadding,
-      ),
+      padding: EdgeInsets.only(top: dimensions.textSpacing),
       child: Text(
-        strings.versionNumberLabel(_versionNumber),
-        style: Theme.of(context)
-            .textTheme
-            .caption
+        strings.versionNumberLabel(versionNumber),
+        style: Theme.of(context).textTheme.bodySmall!
             .apply(color: Theme.of(context).colorScheme.onSecondary),
       ),
     );
   }
 
-  /// Conveys whether the car on this page is currently connected.
-  Widget get _connectionStatusLabel {
-    return Row(
+  Widget get _connectCarButton {
+    final strings = StringLocalizations.of(context);
+
+    return RawMaterialButton(
+      fillColor: Theme.of(context).primaryColor,
+      constraints: BoxConstraints(
+        minWidth: dimensions.smallActionButtonWidth,
+        minHeight: dimensions.smallActionButtonHeight,
+      ),
+      shape: StadiumBorder(),
+      onPressed: _connectCarButtonOnPressed,
+      onLongPress: () {
+        _devPanelBottomSheet();
+      },
+      child: Text(
+        strings.connectCarButtonLabel,
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.apply(color: Theme.of(context).scaffoldBackgroundColor),
+      ),
+    );
+  }
+
+  Future<void> _connectCarButtonOnPressed() async {
+    Widget nextPage;
+    if (_isQrCodeSupported) {
+      nextPage = QRScannerPage();
+    } else {
+      nextPage = LookingForCarPage();
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => nextPage));
+  }
+
+  /// Returns the page that starts a new association.
+  Widget get _startAssociationPage {
+    Widget nextPage;
+    if (_isQrCodeSupported) {
+      nextPage = QRScannerPage();
+    } else {
+      // Legacy app does not support QR code scanning, so we should directly
+      // start BLE scanning and present result.
+      nextPage = LookingForCarPage();
+    }
+    return nextPage;
+  }
+
+  /// If there are no detected cars, it will show a welcome phrase and provide a
+  /// button to connect a car.
+  Widget get _noDetectedCars {
+    final strings = StringLocalizations.of(context);
+
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.start,
       children: [
-        Padding(
-          padding: EdgeInsets.only(right: _connectionIndicatorPadding),
-          child: _connectionStatusIndicator,
-        ),
         Text(
-          _connectionStatusText,
-          style: Theme.of(context).textTheme.bodyText1,
+          strings.welcomeTitle,
+          textAlign: TextAlign.left,
+          style: Theme.of(context).textTheme.displayMedium,
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            top: dimensions.textSpacing,
+            bottom: dimensions.largeTextSpacing,
+          ),
+          child: Text(
+            strings.welcomeContent,
+            textAlign: TextAlign.left,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        ),
+        Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: dimensions.largeTextSpacing),
+            child: _connectCarButton,
+          ),
         ),
       ],
     );
   }
 
-  String get _connectionStatusText {
-    final strings = StringLocalizations.of(context);
-
-    if (_connectedCarsIds.contains(_currentCar.id)) {
-      return strings.connectedState;
-    }
-
-    if (_detectedCarIds.contains(_currentCar.id)) {
-      return strings.detectedState;
-    }
-
-    return _isBluetoothEnabled
-        ? strings.disconnectedState
-        : strings.bluetoothDisabled;
-  }
-
-  Widget get _connectionStatusIndicator {
-    if (_connectedCarsIds.contains(_currentCar.id)) {
-      return _circleIndicator(color: Colors.green[300]);
-    }
-
-    if (_detectedCarIds.contains(_currentCar.id)) {
-      return _circleIndicator(color: Colors.yellow[700]);
-    }
-
-    return _isBluetoothEnabled
-        ? _circleIndicator(color: Color(0xFF9AA0A6))
-        : Icon(
-            Icons.bluetooth_disabled,
-            color: Colors.red[300],
-            size: _bluetoothIndicatorSize,
-          );
-  }
-
-  /// A circular widget that can be used to represent connection status.
-  ///
-  /// The indicator will be of the given [color].
-  Widget _circleIndicator({@required Color color}) {
-    assert(color != null);
-
-    return Container(
-      width: _connectionStatusIndicatorSize,
-      height: _connectionStatusIndicatorSize,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  /// If there is a pre-associated car, it will determine its connection status.
+  Widget _connectionStatus(Car car) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  height: _connectionStatusIconBorder,
+                  width: _connectionStatusIconBorder,
+                  child: _connectionStatusBorder(car),
+                ),
+                Icon(_connectionStatusIcon(), size: _connectionStatusIconSize),
+              ],
+            ),
+            _bottomSheetAction(car),
+          ],
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            top: dimensions.largeTextSpacing,
+            right: dimensions.pageHorizontalPadding,
+          ),
+          child: Text(
+            _connectionStatusTitle(car),
+            textAlign: TextAlign.left,
+            style: Theme.of(context).textTheme.displayMedium,
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            top: dimensions.textSpacing,
+            bottom: dimensions.largeTextSpacing,
+          ),
+          child: Text(
+            _connectionStatusContent(car),
+            textAlign: TextAlign.left,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        ),
+      ],
     );
   }
 
-  /// A row which display the feature sub group title.
-  Widget _subGroupTitle(String groupName) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(
-          top: dimensions.textSpacing,
-          left: dimensions.titleHorizontalPadding,
-          right: dimensions.titleHorizontalPadding,
-        ),
-        child: Text(
-          groupName,
-          textAlign: TextAlign.left,
-          style: Theme.of(context).textTheme.subtitle1,
-        ),
-      ),
+  /// Shortens the displayed car name under length limit.
+  String _displayName(Car car) {
+    final ellipsis = '\u2026';
+    final name = car.name;
+    return name.length < _nameLengthLimit
+        ? name
+        : name.substring(0, _nameLengthLimit - 1) + ellipsis;
+  }
+
+  Widget _alwaysStoppedAnimation() {
+    return CircularProgressIndicator(
+      value: 1,
+      valueColor: AlwaysStoppedAnimation(_alwaysStoppedAnimationColor),
+    );
+  }
+
+  Widget _circularProgressIndicator() {
+    return CircularProgressIndicator(
+      color: circularProgressIndicatorColor,
+      strokeWidth: iconStrokeWidth,
+    );
+  }
+
+  Widget? _connectionStatusBorder(Car car) {
+    final status = _associatedCars[car];
+    return (status == CarConnectionStatus.connected || !_isBluetoothEnabled)
+        ? _alwaysStoppedAnimation()
+        : _circularProgressIndicator();
+  }
+
+  IconData _connectionStatusIcon() {
+    return _isBluetoothEnabled
+        ? Icons.directions_car_outlined
+        : Icons.bluetooth_disabled_outlined;
+  }
+
+  String _connectionStatusTitle(Car car) {
+    final strings = StringLocalizations.of(context);
+
+    if (!_isBluetoothEnabled) {
+      return strings.bluetoothIsOffTitle;
+    }
+
+    final _displayedCarName = _displayName(car);
+    final ellipsis = '\u2026';
+
+    final status = _associatedCars[car]!;
+    return switch (status) {
+      CarConnectionStatus.disconnected =>
+        '${strings.disconnectedCarTitle} \n$_displayedCarName${ellipsis}',
+      CarConnectionStatus.detected =>
+        '${strings.detectedCarTitle} \n$_displayedCarName${ellipsis}',
+      CarConnectionStatus.connected =>
+        '$_displayedCarName \n${strings.connectedCarTitle}',
+      CarConnectionStatus.peerRemovedPairingInfo =>
+        '${strings.peerRemovedPairingInfoTitle} \n$_displayedCarName',
+    };
+  }
+
+  String _connectionStatusContent(Car car) {
+    final strings = StringLocalizations.of(context);
+
+    if (!_isBluetoothEnabled) {
+      return strings.bluetoothIsOffContent;
+    }
+
+    final status = _associatedCars[car]!;
+    return switch (status) {
+      CarConnectionStatus.disconnected => strings.disconnectedCarContent,
+      CarConnectionStatus.detected => strings.detectedCarContent,
+      CarConnectionStatus.connected => strings.connectedCarContent,
+      CarConnectionStatus.peerRemovedPairingInfo =>
+        strings.peerRemovedPairingInfoContent,
+    };
+  }
+
+  Widget get _featureList {
+    return ListView(
+      children: [
+
+        // item status is updated when _currentCar changes. We should
+        // understand what the reason is.
+        TrustedDeviceFeatureItem(key: UniqueKey(), currentCar: _currentCar),
+        CalendarSyncFeatureItem(key: UniqueKey(), currentCar: _currentCar),
+
+        // Message sync feature entry, only for Android.
+        if (Theme.of(context).platform == TargetPlatform.android)
+          MessagingSyncFeatureItem(key: UniqueKey(), currentCar: _currentCar),
+      ],
     );
   }
 
@@ -376,52 +498,82 @@ class CarDetailsPageState extends State<CarDetailsPage>
     });
   }
 
-  void _updateConnectedCarList() async {
-    _connectedCarsIds.clear();
-    for (var car in _associatedCars) {
-      var isConnected = await _connectionManager.isCarConnected(car);
-      if (isConnected) {
-        setState(() {
-          _connectedCarsIds.add(car.id);
-        });
-      }
-    }
+  void _updateLogSharingSupportStatus() async {
+    final isLogSharingSupported = await _loggingManager.isLogSharingSupported;
+    setState(() {
+      _isLogSharingSupported = isLogSharingSupported;
+    });
   }
 
-  Widget _createCarListItem(Car car) {
-    final baseStyle = Theme.of(context).textTheme.subtitle1;
-    final carNameStyle = car.id == _currentCar.id
+  Widget _carItem(Car car) {
+    final baseStyle = Theme.of(context).textTheme.titleMedium!;
+    final isSelected = car.id == _currentCar?.id;
+    final carNameStyle = isSelected
         ? baseStyle.apply(color: Theme.of(context).colorScheme.onBackground)
         : baseStyle;
 
-    return TextButton(
-      onPressed: () {
-        // Just close the drawer if user selects the current car.
-        car.id == widget.currentCar.id
-            ? Navigator.pop(context)
-            : Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => CarDetailsPage(currentCar: car)));
+    return Dismissible(
+      key: Key(car.id),
+      background: Container(
+        color: Theme.of(context).primaryColor,
+        padding: EdgeInsets.only(left: _dismissibleHorizontalPadding),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [Icon(Icons.edit_outlined, size: _dismissibleIconSize)],
+        ),
+      ),
+      secondaryBackground: Container(
+        color: Colors.red[300],
+        padding: EdgeInsets.only(right: _dismissibleHorizontalPadding),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [Icon(Icons.delete_outlined, size: _dismissibleIconSize)],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        // Swiping in right direction to edit car name.
+        if (direction == DismissDirection.startToEnd) {
+          _navigateToEditNamePage(car);
+        } else {
+          // Swiping in left direction to delete the car.
+          _showConfirmRemoveDialog(car);
+        }
+        return null;
       },
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: dimensions.smallIconPadding),
         child: Row(
           children: [
             Container(
-              margin: EdgeInsets.only(left: _statusIconPadding),
+              margin: EdgeInsets.only(
+                left: dimensions.commonPageHorizontalPadding,
+              ),
               width: _statusIconSize,
               height: _statusIconSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _connectedCarsIds.contains(car.id)
-                    ? Colors.green
+                color: _associatedCars[car] == CarConnectionStatus.connected
+                    ? Colors.green[300]
                     : Theme.of(context).dividerColor,
               ),
             ),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: _statusTitlePadding),
-              child: Text(car.name, style: carNameStyle),
+              child: TextButton(
+                onPressed: () {
+                  // Close the bottom sheet if user selects the current car.
+                  car.id == widget.currentCar?.id
+                      ? Navigator.pop(context)
+                      : Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CarDetailsPage(currentCar: car),
+                          ),
+                          (_) => false,
+                        );
+                },
+                child: Text(car.name, style: carNameStyle),
+              ),
             ),
           ],
         ),
@@ -429,85 +581,220 @@ class CarDetailsPageState extends State<CarDetailsPage>
     );
   }
 
-  Widget get _createConnectCarButton {
+  Widget get _bottomSheetAddCarButton {
     final strings = StringLocalizations.of(context);
-    return TextButton(
+
+    return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        minimumSize: Size(
+          dimensions.mainButtonWidth,
+          dimensions.mainButtonHeight,
+        ),
+        shape: StadiumBorder(),
+      ),
       onPressed: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (context) => LookingForCarPage()),
+        MaterialPageRoute(builder: (_) => _startAssociationPage),
       ),
-      child: Row(
-        children: [
-          Icon(Icons.add, color: Theme.of(context).primaryColor),
-          Padding(
-            padding: const EdgeInsets.only(left: dimensions.smallIconPadding),
-            child: Text(
-              strings.addCarButtonLabel,
-              style: Theme.of(context).textTheme.button,
-            ),
-          )
-        ],
+      child: Text(strings.addCarButtonLabel),
+    );
+  }
+
+  Widget get _reportIssueEntry {
+    final strings = StringLocalizations.of(context);
+
+    return Center(
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          minimumSize: Size(
+            dimensions.mainButtonWidth,
+            dimensions.mainButtonHeight,
+          ),
+          shape: StadiumBorder(),
+        ),
+        onPressed: _showLogPicker,
+        child: Text(strings.reportIssueButtonLabel),
       ),
     );
   }
 
-  void _showBottomSheet(context) {
-    final strings = StringLocalizations.of(context);
+  void _carListBottomSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_borderRadius),
+      ),
       builder: (_) {
-        return Container(
-          height: 208,
-          child: Column(
-            children: [
-              ListTile(
-                  leading: ImageIcon(AssetImage('assets/images/icon_edit.png')),
-                  title: _buttomSheetText(strings.editNameLabel),
-                  onTap: _navigateToEditNamePage),
-              ListTile(
-                  leading:
-                      ImageIcon(AssetImage('assets/images/icon_delete.png')),
-                  title: _buttomSheetText(strings.removeCarLabel),
-                  onTap: _showConfirmRemoveDialog),
-              ListTile(
-                  leading:
-                      ImageIcon(AssetImage('assets/images/icon_cancel.png')),
-                  title: _buttomSheetText(strings.cancelButtonLabel),
-                  onTap: () => Navigator.pop(context))
-            ],
-          ),
+        return FractionallySizedBox(
+          heightFactor: _bottomModalSheetHeightFactor,
+          child: _carListPage,
         );
       },
     );
   }
 
-  Widget _buttomSheetText(String text) {
+  Widget get _carListPage {
+    final strings = StringLocalizations.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(
+            top: dimensions.largeTextSpacing,
+            left: dimensions.commonPageHorizontalPadding,
+          ),
+          child: Text(
+            strings.carListTitle,
+            style: Theme.of(context).textTheme.displayMedium,
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            top: dimensions.textSpacing,
+            left: dimensions.commonPageHorizontalPadding,
+            bottom: dimensions.textSpacing,
+          ),
+          child: Text(
+            strings.carListDescription,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            children: [
+              if (_associatedCars.isNotEmpty)
+                Column(
+                  children: [
+                    for (final car in _associatedCars.keys) _carItem(car),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        Spacer(flex: _spacerTopFlex),
+        Center(
+          child: Padding(
+            padding: EdgeInsets.only(top: dimensions.textSpacing),
+            child: _bottomSheetAddCarButton,
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: dimensions.textSpacing,
+              bottom: dimensions.pageBottomPadding,
+            ),
+            child: _skipButton,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bottomSheetText(String text) {
     return Text(
       text,
-      style: Theme.of(context)
-          .textTheme
-          .subtitle1
+      style: Theme.of(context).textTheme.titleMedium!
           .apply(color: Theme.of(context).colorScheme.onBackground),
     );
   }
 
-  void _navigateToEditNamePage() async {
-    await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => RenameCarPage(car: _currentCar)));
+  void _navigateToEditNamePage(Car currentCar) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => RenameCarPage(car: currentCar)),
+    );
     Navigator.pop(context);
     _updateCarList();
   }
 
+  // Send the selected log file names to the trusted device channel.
+  void _shareLogs(fileNames) async {
+    _loggingManager.shareLogs(fileNames);
+  }
+
+  void _generateLogFiles() async {
+    _loggingManager.generateLogFiles();
+  }
+
+  // Display a list of logs that are available and allow the user to select
+  // the logs they want to share.
+  void _showLogPicker() async {
+    final strings = StringLocalizations.of(context);
+    final fileNames = await _loggingManager.fetchLogFileNames();
+    final fileItemsProvider = TextItemsProvider(fileNames);
+
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(
+            strings.selectLogsTitle,
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          content: Container(
+            width: double.maxFinite,
+            child: FileItemList(fileItemsProvider.items),
+          ),
+          actions: [
+            TextButton(
+              onPressed: Navigator.of(context).pop,
+              child: Text(
+                strings.cancelButtonLabel,
+                style: Theme.of(context).textTheme.labelLarge!
+                    .copyWith(color: Theme.of(context).primaryColor),
+              ),
+            ),
+            TextButton(
+              onPressed: _generateLogFiles,
+              child: Text(
+                strings.generateLogsButtonLabel,
+                style: Theme.of(context).textTheme.labelLarge!
+                    .copyWith(color: Theme.of(context).primaryColor),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _shareLogs(fileItemsProvider.getSelectedLabels());
+              },
+              child: Text(
+                strings.shareLogsButtonLabel,
+                style: Theme.of(context).textTheme.labelLarge!
+                    .copyWith(color: Theme.of(context).primaryColor),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Fetches the latest associated cars and their connection status.
+  ///
+  /// Only knows about the connected cars. Transitory statuses will be updated
+  /// through onCarConnectionStatusChange() callback.
   void _updateCarList() async {
-    final associatedCarsList = await _connectionManager.fetchAssociatedCars();
+    final associatedCars = await _connectionManager.fetchAssociatedCars();
+    final connected = await _connectionManager.fetchConnectedCars();
     setState(() {
-      _associatedCars.addAll(associatedCarsList);
-      _currentCar =
-          _associatedCars.firstWhere((car) => car.id == _currentCar.id);
+      _associatedCars.clear();
+      for (final car in associatedCars) {
+        _associatedCars[car] = CarConnectionStatus.disconnected;
+      }
+      for (final car in connected) {
+        _associatedCars[car] = CarConnectionStatus.connected;
+      }
+      _currentCar = _associatedCars.keys.firstWhereOrNull(
+        (car) => car.id == _currentCar?.id,
+      );
     });
   }
 
-  void _showConfirmRemoveDialog() {
+  void _showConfirmRemoveDialog(Car currentCar) {
     final strings = StringLocalizations.of(context);
 
     showDialog(
@@ -519,19 +806,22 @@ class CarDetailsPageState extends State<CarDetailsPage>
           actions: [
             TextButton(
               onPressed: Navigator.of(context).pop,
-              child: Text(strings.cancelButtonLabel,
-                  style: Theme.of(context)
-                      .textTheme
-                      .button
-                      .copyWith(color: Theme.of(context).primaryColor)),
+              child: Text(
+                strings.cancelButtonLabel,
+                style: Theme.of(context).textTheme.labelLarge!
+                    .copyWith(color: Theme.of(context).primaryColor),
+              ),
             ),
             TextButton(
-              onPressed: _removeCurrentCar,
-              child: Text(strings.removeButtonLabel,
-                  style: Theme.of(context)
-                      .textTheme
-                      .button
-                      .apply(color: Colors.red[300])),
+              onPressed: () {
+                _removeCurrentCar(currentCar);
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              },
+              child: Text(
+                strings.removeButtonLabel,
+                style: Theme.of(context).textTheme.labelLarge!
+                    .apply(color: Colors.red[300]),
+              ),
             ),
           ],
         );
@@ -539,30 +829,105 @@ class CarDetailsPageState extends State<CarDetailsPage>
     );
   }
 
-  void _updateCarListAndConnectionStatus() async {
-    final associatedCars = await _connectionManager.fetchAssociatedCars();
-    setState(() {
-      _associatedCars.addAll(associatedCars);
-      _updateConnectedCarList();
-    });
-  }
-
-  void _removeCurrentCar() async {
-    await _connectionManager.clearAssociation(_currentCar.id);
+  void _removeCurrentCar(Car currentCar) async {
+    await _calendarSyncService.disableCar(carId: currentCar.id);
+    await _connectionManager.clearAssociation(currentCar.id);
+    await _trustedDeviceStorage.resetStatus(currentCar.id);
 
     final associatedCars = await _connectionManager.fetchAssociatedCars();
-
-    MaterialPageRoute route;
-    if (associatedCars.isEmpty) {
-      route = MaterialPageRoute(builder: (_) => WelcomePage());
+    if (associatedCars.isNotEmpty) {
+      setState(() {
+        _currentCar = associatedCars.first;
+      });
     } else {
-      route = MaterialPageRoute(
-        builder: (_) => CarDetailsPage(currentCar: associatedCars.first),
+      // Remove all the previous pages out so that clicking the back button will
+      // not go back to the association process again.
+      await Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => CarDetailsPage(currentCar: null)),
+        (_) => false,
       );
     }
+  }
 
-    // Remove all the previous pages out so that clicking the back button will
-    // not go back to the association process again.
-    await Navigator.pushAndRemoveUntil(context, route, (_) => false);
+  void _devPanelBottomSheet() {
+    final strings = StringLocalizations.of(context);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_borderRadius),
+      ),
+      builder: (_) {
+        return FractionallySizedBox(
+          heightFactor: _bottomModalSheetHeightFactor,
+          child: Container(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: dimensions.featurePageTopPadding,
+                    left: dimensions.commonPageHorizontalPadding,
+                    bottom: dimensions.textSpacing,
+                  ),
+                  child: Text(
+                    strings.devPanelTitle,
+                    textAlign: TextAlign.left,
+                    style: Theme.of(context).textTheme.displayMedium,
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: dimensions.commonPageHorizontalPadding,
+                  ),
+                  child: Text(
+                    strings.devPanelExplanation,
+                    textAlign: TextAlign.left,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ),
+                Spacer(flex: _spacerTopFlex),
+                Spacer(flex: _spacerBottomFlex),
+                Center(child: _versionNumberText(_versionNumber!)),
+                Spacer(flex: _spacerTopFlex),
+                if (_isLogSharingSupported) _reportIssueEntry,
+                Center(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: dimensions.textSpacing,
+                      bottom: dimensions.pageBottomPadding,
+                    ),
+                    child: _skipButton,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget get _skipButton {
+    final strings = StringLocalizations.of(context);
+
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(
+          dimensions.mainButtonWidth,
+          dimensions.mainButtonHeight,
+        ),
+        shape: StadiumBorder(),
+      ),
+      onPressed: _closeBottomSheet,
+      child: Text(strings.skipButtonLabel),
+    );
+  }
+
+  void _closeBottomSheet() {
+    Navigator.pop(context);
   }
 }

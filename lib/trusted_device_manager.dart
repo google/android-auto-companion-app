@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,11 +13,14 @@
 // limitations under the License.
 
 import 'dart:developer';
+
+import 'package:android_auto_companion/car.dart';
+import 'package:android_auto_companion/method_channel_handler.dart';
 import 'package:flutter/services.dart';
-import 'method_channel_handler.dart';
-import 'values/trusted_device_constants.dart' as trusted_device_constants;
-import 'values/connected_device_constants.dart' as connected_device_constants;
-import 'car.dart';
+import 'package:android_auto_companion/values/connected_device_constants.dart'
+    as connected_device_constants;
+import 'package:android_auto_companion/values/trusted_device_constants.dart'
+    as trusted_device_constants;
 
 /// This is a singleton method channel used to communicate between the Flutter
 /// UI and phone's trust agent library. This method channel should be able to
@@ -25,8 +28,9 @@ import 'car.dart';
 /// platform.
 class TrustedDeviceManager extends MethodChannelHandler {
   final _trustAgentCallbacks = <TrustAgentCallback>[];
+
   TrustedDeviceManager()
-      : super(MethodChannel(trusted_device_constants.CHANNEL)) {
+    : super(MethodChannel(trusted_device_constants.channel)) {
     // Internally, the TrustedDeviceManager is the method handler.
     methodChannel.setMethodCallHandler((MethodCall call) async {
       switch (call.method) {
@@ -34,32 +38,35 @@ class TrustedDeviceManager extends MethodChannelHandler {
           for (final callback in _trustAgentCallbacks) {
             callback.onEnrollmentCompleted(argumentsToCar(call));
           }
-          break;
         case trusted_device_constants.ON_TRUST_AGENT_ENROLLMENT_ERROR:
           final car = argumentsToCar(call);
-          final error = int.parse(call.arguments[
-              trusted_device_constants.TRUST_AGENT_ENROLLMENT_ERROR_KEY]);
+          final error = int.parse(
+            call.arguments[trusted_device_constants
+                .TRUST_AGENT_ENROLLMENT_ERROR_KEY],
+          );
+
           for (final callback in _trustAgentCallbacks) {
             callback.onEnrollmentError(car, EnrollmentError.values[error]);
           }
-          break;
         case trusted_device_constants.ON_TRUST_AGENT_UNENROLLED:
           for (final callback in _trustAgentCallbacks) {
             callback.onUnenroll(
-                call.arguments[connected_device_constants.CAR_ID_KEY]);
+              call.arguments[connected_device_constants.CAR_ID_KEY],
+            );
           }
-          break;
         case trusted_device_constants.ON_UNLOCK_STATUS_CHANGED:
           // The status is passed as a String. Convert to an int and index to
           // get the right enum value.
-          final unlockStatus = UnlockStatus.values[int.parse(
-              call.arguments[trusted_device_constants.UNLOCK_STATUS_KEY])];
+          final unlockStatus =
+              UnlockStatus.values[int.parse(
+                call.arguments[trusted_device_constants.UNLOCK_STATUS_KEY],
+              )];
           for (final callback in _trustAgentCallbacks) {
             callback.onUnlockStatusChanged(
-                call.arguments[connected_device_constants.CAR_ID_KEY],
-                unlockStatus);
+              call.arguments[connected_device_constants.CAR_ID_KEY],
+              unlockStatus,
+            );
           }
-          break;
         default:
           throw MissingPluginException();
       }
@@ -91,7 +98,9 @@ class TrustedDeviceManager extends MethodChannelHandler {
   /// Clears enrollment data of the [car] with the trust agent feature.
   void stopTrustAgentEnrollment(Car car) {
     invokeMethodWithCar(
-        trusted_device_constants.STOP_TRUST_AGENT_ENROLLMENT, car);
+      trusted_device_constants.STOP_TRUST_AGENT_ENROLLMENT,
+      car,
+    );
   }
 
   /// Gets the unlock history for a car, sorted from oldest to newest.
@@ -101,50 +110,58 @@ class TrustedDeviceManager extends MethodChannelHandler {
   Future<List<DateTime>> fetchUnlockHistory(Car car) async {
     try {
       final unlockHistory = await methodChannel.invokeListMethod<dynamic>(
-          trusted_device_constants.GET_UNLOCK_HISTORY, carToMap(car));
-      return unlockHistory.map((m) => DateTime.parse(m).toLocal()).toList();
+        trusted_device_constants.GET_UNLOCK_HISTORY,
+        carToMap(car),
+      );
+      return unlockHistory?.map((m) => DateTime.parse(m).toLocal()).toList() ??
+          [];
     } on PlatformException catch (e) {
       log("Failed to fetch associated cars with error: '${e.message}'.");
-      return <DateTime>[];
+      return [];
     }
   }
 
   /// Returns 'true' if the [car] has been enrolled as a trusted device.
   Future<bool> isTrustedDeviceEnrolled(Car car) => invokeMethodWithCar(
-      trusted_device_constants.IS_TRUSTED_DEVICE_ENROLLED, car);
+    trusted_device_constants.IS_TRUSTED_DEVICE_ENROLLED,
+    car,
+  );
 
   /// Returns whether the phone needs to be unlocked first to unlock the profile
   /// on the [car].
   Future<bool> isDeviceUnlockRequired(Car car) => invokeMethodWithCar(
-      trusted_device_constants.IS_DEVICE_UNLOCK_REQUIRED, car);
+    trusted_device_constants.IS_DEVICE_UNLOCK_REQUIRED,
+    car,
+  );
 
   /// Sets whether the phone needs to be unlocked first to unlock the profile on
   /// the car.
   void setDeviceUnlockRequired(Car car, bool isRequired) => methodChannel
-          .invokeMethod(trusted_device_constants.SET_DEVICE_UNLOCK_REQUIRED, {
+      .invokeMethod(trusted_device_constants.SET_DEVICE_UNLOCK_REQUIRED, {
         connected_device_constants.CAR_ID_KEY: car.id,
         connected_device_constants.CAR_NAME_KEY: car.name,
-        trusted_device_constants.IS_DEVICE_UNLOCK_REQUIRED_KEY:
-            isRequired.toString()
+        trusted_device_constants.IS_DEVICE_UNLOCK_REQUIRED_KEY: isRequired
+            .toString(),
       });
 
   /// Returns `true` if the phone needs to show notification after unlocking the
   /// profile on the [car].
   Future<bool> shouldShowUnlockNotification(Car car) => invokeMethodWithCar(
-      trusted_device_constants.SHOULD_SHOW_UNLOCK_NOTIFICATION, car);
+    trusted_device_constants.SHOULD_SHOW_UNLOCK_NOTIFICATION,
+    car,
+  );
 
   /// Sets whether the phone needs to show notification after unlocking the
   /// profile on the [car].
   void setShowUnlockNotification(Car car, bool shouldShow) => methodChannel
-          .invokeMethod(trusted_device_constants.SET_SHOW_UNLOCK_NOTIFICATION, {
+      .invokeMethod(trusted_device_constants.SET_SHOW_UNLOCK_NOTIFICATION, {
         connected_device_constants.CAR_ID_KEY: car.id,
         connected_device_constants.CAR_NAME_KEY: car.name,
-        trusted_device_constants.SHOULD_SHOW_UNLOCK_NOTIFICATION_KEY:
-            shouldShow.toString()
+        trusted_device_constants.SHOULD_SHOW_UNLOCK_NOTIFICATION_KEY: shouldShow
+            .toString(),
       });
 }
 
-// LINT.IfChange
 enum UnlockStatus {
   /// The status is not known
   unknown,
@@ -161,11 +178,7 @@ enum UnlockStatus {
 
 /// The possible errors that can result from a phone-initiated enrollment in
 /// trusted device.
-enum EnrollmentError {
-  unknown,
-  carNotConnected,
-  passcodeNotSet,
-}
+enum EnrollmentError { unknown, carNotConnected, passcodeNotSet }
 
 /// Callbacks for events related to the trust agent.
 abstract class TrustAgentCallback {

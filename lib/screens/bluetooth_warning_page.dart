@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,16 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:flutter/cupertino.dart';
+import 'package:android_auto_companion/association_manager.dart';
+import 'package:android_auto_companion/common_app_bar.dart';
+import 'package:android_auto_companion/connection_manager.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/values/bluetooth_state.dart';
+import 'package:android_auto_companion/values/dimensions.dart' as dimensions;
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-
-import '../common_app_bar.dart';
-import '../connection_manager.dart';
-import '../string_localizations.dart';
-import '../values/bluetooth_state.dart';
-import '../values/dimensions.dart' as dimensions;
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// A page that displays a warning to the user that they need to enable
 /// Bluetooth on their device.
@@ -32,7 +31,7 @@ import '../values/dimensions.dart' as dimensions;
 /// If Bluetooth is turned on while the user is on this page, then it will
 /// automatically navigate back.
 class BluetoothWarningPage extends StatefulWidget {
-  BluetoothWarningPage({Key key}) : super(key: key);
+  BluetoothWarningPage({Key? key}) : super(key: key);
 
   @override
   State createState() => BluetoothWarningPageState();
@@ -41,23 +40,28 @@ class BluetoothWarningPage extends StatefulWidget {
 @visibleForTesting
 class BluetoothWarningPageState extends State<BluetoothWarningPage>
     with WidgetsBindingObserver
-    implements ConnectionCallback {
-  ConnectionManager _connectionManager;
+    implements BluetoothStateCallback {
+  late AssociationManager _associationManager;
+  late ConnectionManager _connectionManager;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    _connectionManager = Provider.of<ConnectionManager>(context, listen: false);
-    _connectionManager.registerConnectionCallback(this);
+    _associationManager = Provider.of<AssociationManager>(
+      context,
+      listen: false,
+    );
+    _connectionManager = Provider.of<ConnectionManager>(context, listen: false)
+      ..registerBluetoothStateCallback(this);
   }
 
   @override
   void dispose() {
     super.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _connectionManager.unregisterConnectionCallback(this);
+    _connectionManager.unregisterBluetoothStateCallback(this);
   }
 
   @override
@@ -74,9 +78,6 @@ class BluetoothWarningPageState extends State<BluetoothWarningPage>
       _clearAssociationAndNavigateBack();
     }
   }
-
-  @override
-  void onCarConnectionStatusChange(String carId, CarConnectionStatus status) {}
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +102,7 @@ class BluetoothWarningPageState extends State<BluetoothWarningPage>
             child: Text(
               strings.bluetoothWarningTitle,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headline3,
+              style: Theme.of(context).textTheme.displaySmall,
             ),
           ),
 
@@ -113,26 +114,24 @@ class BluetoothWarningPageState extends State<BluetoothWarningPage>
             child: Text(
               strings.bluetoothWarningExplanation,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyText1,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
           ),
 
-          Spacer(),
-          SvgPicture.asset('assets/images/ill_bluetooth.svg'),
-          Spacer(),
+          Expanded(child: SvgPicture.asset('assets/images/ill_bluetooth.svg')),
 
           // Only show the open settings open for Android because we cannot
           // direct the user directly to the Bluetooth settings on iOS.
           if (Theme.of(context).platform == TargetPlatform.android)
-            _openSettingsButton
+            _openSettingsButton,
         ],
       ),
     );
   }
 
   void _clearAssociationAndNavigateBack() {
+    _associationManager.clearCurrentAssociation();
     Navigator.of(context).popUntil((route) => route.isFirst);
-    _connectionManager.clearCurrentAssociation();
   }
 
   Widget get _openSettingsButton {

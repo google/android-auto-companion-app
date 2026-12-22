@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,54 +14,60 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
-import 'values/messaging_sync_constants.dart' as messaging_sync_constants;
+import 'package:android_auto_companion/values/messaging_sync_constants.dart'
+    as messaging_sync_constants;
 
 /// Method Channel Handler for Messaging Sync.
 class MessagingMethodChannelHandler {
-  var _channel = MethodChannel(messaging_sync_constants.CHANNEL);
-  Function _onMessagingSyncEnabled;
-  Function _onFailureToEnableMessagingSync;
+  var _channel = MethodChannel(messaging_sync_constants.channel);
+  VoidCallback? _onMessagingSyncEnabled;
+  VoidCallback? _onFailureToEnableMessagingSync;
 
   MessagingMethodChannelHandler() {
-    _channel.setMethodCallHandler((call) async {
-      switch (call.method) {
-        case messaging_sync_constants.ON_MESSAGING_SYNC_ENABLED_ROUTE:
-          if (_onMessagingSyncEnabled != null) {
-            _onMessagingSyncEnabled();
-          }
-          break;
-        case messaging_sync_constants.ON_FAILURE_TO_ENABLE_MESSAGING_SYNC_ROUTE:
-          if (_onFailureToEnableMessagingSync != null) {
-            _onFailureToEnableMessagingSync();
-          }
-          break;
-        default:
-          throw MissingPluginException();
-      }
-    });
+    _channel.setMethodCallHandler(handleMethodCall);
+  }
+
+  @visibleForTesting
+  Future<void> handleMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case messaging_sync_constants.ON_MESSAGING_SYNC_ENABLED_ROUTE:
+        _onMessagingSyncEnabled?.call();
+      case messaging_sync_constants.ON_FAILURE_TO_ENABLE_MESSAGING_SYNC_ROUTE:
+        _onFailureToEnableMessagingSync?.call();
+      default:
+        throw MissingPluginException();
+    }
   }
 
   /// Checks if messaging sync feature is enabled.
   Future<bool> isMessagingSyncFeatureEnabled(String carId) async {
-    return _channel.invokeMethod(
-        messaging_sync_constants.IS_MESSAGING_SYNC_FEATURE_ENABLED, carId);
+    final isEnabled = await _channel.invokeMethod(
+      messaging_sync_constants.IS_MESSAGING_SYNC_FEATURE_ENABLED,
+      carId,
+    );
+    return isEnabled ?? false;
   }
 
-  /// Enables messaging sync which goes through a variety of setup flow to
-  /// enable messaging sync.
+  /// Enables messaging sync which goes through a variety of setup flow to enable messaging sync.
   void enableMessagingSync(
-      String carId, Function onSuccess, Function onFailure) {
+    String carId,
+    VoidCallback? onSuccess,
+    VoidCallback? onFailure,
+  ) {
     _onMessagingSyncEnabled = onSuccess;
     _onFailureToEnableMessagingSync = onFailure;
     _channel.invokeMethod(
-        messaging_sync_constants.ENABLE_MESSAGING_SYNC_FEATURE, carId);
+      messaging_sync_constants.ENABLE_MESSAGING_SYNC_FEATURE,
+      carId,
+    );
   }
 
   /// Disables messaging sync for car id.
   void _disableMessagingSync(String carId) {
     _channel.invokeMethod(
-        messaging_sync_constants.DISABLE_MESSAGING_SYNC_FEATURE, carId);
+      messaging_sync_constants.DISABLE_MESSAGING_SYNC_FEATURE,
+      carId,
+    );
   }
 
   /// Helper method for enabling or disabling messaging sync feature.

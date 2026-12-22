@@ -1,4 +1,4 @@
-// Copyright 2022 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,13 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import 'package:automotive_companion/trusted_device_manager.dart';
+import 'package:android_auto_companion/connection_manager.dart';
+import 'package:android_auto_companion/string_localizations.dart';
+import 'package:android_auto_companion/trusted_device_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-import '../connection_manager.dart';
-import '../string_localizations.dart';
-import '../trusted_device_manager.dart';
 
 /// An [AlertDialog] providing a way to open the platform-specific application
 /// settings on the mobile device.
@@ -42,11 +40,11 @@ import '../trusted_device_manager.dart';
 @visibleForTesting
 class OpenSettingsAlertDialog extends StatelessWidget {
   OpenSettingsAlertDialog({
-    Key key,
-    @required this.title,
-    @required this.content,
-    @required this.onCancelPressed,
-    @required this.onOpenPressed,
+    Key? key,
+    required this.title,
+    required this.content,
+    required this.onCancelPressed,
+    required this.onOpenPressed,
   }) : super(key: key);
 
   /// The title of the dialog is displayed in a large font at the top of the
@@ -67,18 +65,22 @@ class OpenSettingsAlertDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(title, style: Theme.of(context).textTheme.headline5),
+      title: Text(title, style: Theme.of(context).textTheme.displaySmall),
       content: Text(content),
       actions: [
         TextButton(
           onPressed: onCancelPressed,
-          child: Text(StringLocalizations.of(context).cancelButtonLabel,
-              style: Theme.of(context).textTheme.button),
+          child: Text(
+            StringLocalizations.of(context).cancelButtonLabel,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
         ),
         TextButton(
           onPressed: onOpenPressed,
-          child: Text(StringLocalizations.of(context).openSettingsLabel,
-              style: Theme.of(context).textTheme.button),
+          child: Text(
+            StringLocalizations.of(context).openSettingsLabel,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
         ),
       ],
     );
@@ -89,10 +91,12 @@ class OpenSettingsAlertDialog extends StatelessWidget {
 /// enable opening different pages according to different requirements.
 class OpenSettingsAlert {
   /// Shows an [OpenSettingsAlertDialog] about missing permissions.
-  static Future<void> showRequestingPermissionsDialog(
-      {@required BuildContext context,
-      @required String title,
-      @required String content}) async {
+  static Future<void> showRequestingPermissionsDialog({
+    required BuildContext context,
+    required String title,
+    required String content,
+    VoidCallback? onCancelPressed,
+  }) async {
     // Require dialog to be explicitly dismissed by clicking the "Cancel"
     // button. This is because the dialog will trigger a navigation away from
     // this page. It can be jarring to users if the dialog is accidentally
@@ -104,7 +108,10 @@ class OpenSettingsAlert {
         return OpenSettingsAlertDialog(
           title: title,
           content: content,
-          onCancelPressed: () => Navigator.of(context).pop(),
+          onCancelPressed: () {
+            Navigator.pop(context);
+            onCancelPressed?.call();
+          },
           onOpenPressed: () =>
               Provider.of<ConnectionManager>(context, listen: false)
                 ..openApplicationDetailsSettings(),
@@ -114,9 +121,13 @@ class OpenSettingsAlert {
   }
 
   /// Shows an [OpenSettingsAlertDialog] about unset passcode.
-  static Future<void> showPasscodeAlert(
-      {@required BuildContext context,
-      @required VoidCallback onCancelPressed}) async {
+  /// Pressing "Cancel" will dismiss the dialog alert by default unless
+  /// dismissOnCancel is set to false.
+  static Future<void> showPasscodeAlert({
+    required BuildContext context,
+    VoidCallback? onCancelPressed,
+    bool dismissOnCancel = true,
+  }) async {
     final strings = StringLocalizations.of(context);
 
     // Require dialog to be explicitly dismissed by clicking the "Cancel"
@@ -128,14 +139,22 @@ class OpenSettingsAlert {
       barrierDismissible: false,
       builder: (context) {
         return OpenSettingsAlertDialog(
-            title: strings.passcodeAlertDialogTitle,
-            content: strings.passcodeAlertDialogContent,
-            onCancelPressed: onCancelPressed,
-            onOpenPressed: () {
-              Provider.of<TrustedDeviceManager>(context, listen: false)
-                ..openSecuritySettings();
-              Navigator.of(context).pop();
-            });
+          title: strings.passcodeAlertDialogTitle,
+          content: strings.passcodeAlertDialogContent,
+          onCancelPressed: () {
+            if (dismissOnCancel) {
+              Navigator.pop(context);
+            }
+            onCancelPressed?.call();
+          },
+          onOpenPressed: () {
+            Provider.of<TrustedDeviceManager>(
+              context,
+              listen: false,
+            ).openSecuritySettings();
+            Navigator.pop(context);
+          },
+        );
       },
     );
   }
